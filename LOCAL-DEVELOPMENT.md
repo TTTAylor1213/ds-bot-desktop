@@ -34,11 +34,11 @@ $env:DSH_AGENTS_HOME = Join-Path $PWD '.ds-bot-local/agents'
 
 ## 上游同步
 
-`origin` 指向独立私有仓库。新克隆后执行以下命令添加官方上游并获取历史与标签。
+`origin` 指向独立公开仓库。新克隆后执行以下命令添加官方上游并获取历史与标签。
 
 ```powershell
 git remote add upstream https://github.com/Fei-Craft/DS-Bot.git
 git fetch upstream --tags
 ```
 
-以正式 Release 标签为更新依据。私有仓库暂时关闭 GitHub Actions，初次推送时保留上游工作流文件，同时避免触发打包和定时发布流程。
+以正式 Release 标签为更新依据。独立仓库保留上游工作流文件，暂时关闭 GitHub Actions，以免触发打包和定时发布流程。
