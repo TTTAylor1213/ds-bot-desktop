@@ -10,6 +10,7 @@
 
 ```powershell
 $env:CODEX_HOME = Join-Path $PWD '.ds-bot-local/codex'
+$env:DSH_AGENTS_HOME = Join-Path $PWD '.ds-bot-local/agents'
 .\start.ps1
 ```
 
@@ -22,6 +23,14 @@ $env:CODEX_HOME = Join-Path $PWD '.ds-bot-local/codex'
 - 模型服务商在「设置 → 模型 → 服务商」配置。用独立的 Desktop 登录、API key 或自定义 API，凭据通过应用保存。
 - 原生 Codex 需要已安装且可从 `PATH` 找到的 Codex CLI。用上面的 `CODEX_HOME` 在 PowerShell 执行 `codex login`，再回到「设置 → 模型 → 本地 Agent」刷新。可在开发 Bot 的执行选项中选择 Codex CLI。
 - 开发版日志在 `.ds-bot-local/shell/logs/`。
+
+## 复用已有 DSH 配置
+
+退出开发版后，将旧 DSH 的完整 Skill 目录复制到开发版 `.ds-bot-local/data/skills/`。遇到目录链接时复制实际内容。DS Bot 的内置 Host 会从该目录发现 Skills。
+
+从旧 DSH 的 `profiles/desktop/cordis.patch.yml` 选择模型服务商和默认模型配置，合并到开发版的 `data/profiles/ds-bot/cordis.patch.yml`。已有开发设置优先。凭据保留在独立数据目录，保留开发版自己的连接记录。重启后从「设置 → 模型 → 服务商」检查状态。
+
+开发版可以通过自己的插件页安装兼容的旧插件，优先选择已核对的版本。旧 DSH 的 Web 客户端扩展需要逐项验证 DS Bot 界面支持情况。不要复制旧 Profile 的完整配置、锁文件或 `node_modules`。
 
 ## 上游同步
 
