@@ -464,6 +464,80 @@ test('the folder menu browses through the DSH folder picker', async (t) => {
   assert.deepEqual(asked, [undefined, '/srv/team/code'])
 })
 
+test('folder-check and working-folder validation agree for guarded, invalid and eligible paths', async (t) => {
+  const { root, team, dsh, project, call, linkDirectory, stop } = await start()
+  t.after(stop)
+  const repo = join(root, 'repo')
+  const local = join(repo, '.ds-bot-local')
+  const source = join(repo, 'src')
+  const inside = join(local, 'inside')
+  const privateDir = join(root, 'private')
+  const alias = join(root, 'alias')
+  const file = join(root, 'file.txt')
+  for (const dir of [inside, source, privateDir]) mkdirSync(dir, { recursive: true })
+  linkDirectory(inside, alias)
+  writeFileSync(file, '')
+  const originalProfile = process.env.DS_BOT_USER_DSH_HOME
+  process.env.DS_BOT_USER_DSH_HOME = local
+  t.after(() => {
+    if (originalProfile === undefined) delete process.env.DS_BOT_USER_DSH_HOME
+    else process.env.DS_BOT_USER_DSH_HOME = originalProfile
+  })
+  const made = await call('create-bot', { name: 'Private', workDir: privateDir })
+  assert.equal(made.ok, true, JSON.stringify(made))
+  const botId = made.value.id
+  const madePrivate = await call('update-bot', { id: botId, private: true })
+  assert.equal(madePrivate.ok, true, JSON.stringify(madePrivate))
+
+  const cases = [
+    [local, 'data-root'],
+    [dsh, 'data-root'],
+    [inside, 'inside-data'],
+    [alias, 'inside-data'],
+    [repo, 'contains-data'],
+    [join(root, 'missing'), 'missing'],
+    [file, 'not-folder'],
+    ['relative/path', 'not-absolute'],
+    [privateDir, 'private-clash'],
+    [source, 'ok'],
+    [project, 'ok'],
+    [team, 'ok'],
+  ]
+  const checked = await call('folder-check', { paths: cases.map(([path]) => path), suggest: true })
+  assert.deepEqual(checked.value, {
+    team,
+    results: cases.map(([path, reason]) => ({
+      path, reason, ok: reason === 'ok', ...(path === repo ? { suggestion: source } : {}),
+    })),
+  })
+  for (const [path, reason] of cases) {
+    const actual = rt.workFolder(path, { checkPrivate: true })
+    if (reason === 'ok') await assert.doesNotReject(actual)
+    else await assert.rejects(actual)
+    const save = await call('update-room', { id: 'r1', workDir: path })
+    assert.equal(save.ok, reason === 'ok', `${path}: ${reason}: ${JSON.stringify(save)}`)
+  }
+  assert.deepEqual((await call('folder-check', { workDir: privateDir, botId })).value.results,
+    [{ path: privateDir, reason: 'ok', ok: true }])
+  assert.deepEqual((await call('folder-check', { extraDirs: [repo] })).value.results,
+    [{ path: repo, reason: 'contains-data', ok: false }])
+})
+
+test('workspace preflight permits creating a folder without creating it during the check', async (t) => {
+  const { root, team, call, stop } = await start()
+  t.after(stop)
+  const other = join(root, 'yet-to-be-created')
+  const bad = join(team, 'inside-data')
+  const paths = [other, bad, team]
+  const checked = await call('folder-check', { paths, workspace: true })
+  assert.deepEqual(checked.value.results.map(({ reason }) => reason), ['ok', 'inside-data', 'ok'])
+  assert.equal(existsSync(other), false)
+  assert.equal((await call('team-workspace', { path: bad })).ok, false)
+  assert.equal((await call('team-workspace', { path: other })).ok, true)
+  assert.equal(existsSync(other), true)
+  assert.equal((await call('team-workspace', { path: team })).ok, true)
+})
+
 // A path under no temporary folder of these tests, so nothing is there.
 function rootless() {
   return join(tmpdir(), `ds-bot-work-dir-none-${process.pid}`)

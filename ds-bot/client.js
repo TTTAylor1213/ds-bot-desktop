@@ -2073,6 +2073,10 @@ var init_zh = __esm({
       "Choose a folder…": "选择文件夹…",
       "Browse folders…": "浏览文件夹…",
       "Enter a path…": "输入路径…",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.": "{path} 包含 DS Bot 或 DeepSeek Harness 的数据，不能用作工作文件夹。请选择项目子文件夹，例如 {suggestion}。",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.": "{path} 包含 DS Bot 或 DeepSeek Harness 的数据，不能用作工作文件夹。请选择其中的项目子文件夹。",
+      "{path} is in a protected data location. Choose a folder outside it.": "{path} 位于受保护的数据目录中。请选择数据目录之外的文件夹。",
+      "{path} overlaps a folder reserved for a private Bot. Choose another folder.": "{path} 与隐私 Bot 的专用文件夹重叠。请选择其他文件夹。",
       "Folder path": "文件夹路径",
       "Full path of a folder": "文件夹的完整路径",
       "Use this folder": "使用这个文件夹",
@@ -5495,6 +5499,10 @@ var init_ja = __esm({
       "Choose a folder…": "フォルダを選択…",
       "Browse folders…": "フォルダを参照…",
       "Enter a path…": "パスを入力…",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.": "{path} には DS Bot または DeepSeek Harness のデータがあります。{suggestion} などのプロジェクトフォルダを選んでください。",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.": "{path} には DS Bot または DeepSeek Harness のデータがあります。プロジェクトのサブフォルダを選んでください。",
+      "{path} is in a protected data location. Choose a folder outside it.": "{path} は保護されたデータの場所にあります。その外にあるフォルダを選んでください。",
+      "{path} overlaps a folder reserved for a private Bot. Choose another folder.": "{path} はプライベート Bot 専用のフォルダと重なっています。別のフォルダを選んでください。",
       "Folder path": "フォルダのパス",
       "Full path of a folder": "フォルダのフルパス",
       "Use this folder": "このフォルダを使用",
@@ -9525,6 +9533,10 @@ var init_ko = __esm({
       "Choose a folder…": "폴더 선택…",
       "Browse folders…": "폴더 찾아보기…",
       "Enter a path…": "경로 직접 입력…",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.": "{path}에 DS Bot 또는 DeepSeek Harness 데이터가 있습니다. {suggestion} 같은 프로젝트 폴더를 선택하세요.",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.": "{path}에 DS Bot 또는 DeepSeek Harness 데이터가 있습니다. 프로젝트 하위 폴더를 선택하세요.",
+      "{path} is in a protected data location. Choose a folder outside it.": "{path}는 보호된 데이터 위치에 있습니다. 그 밖의 폴더를 선택하세요.",
+      "{path} overlaps a folder reserved for a private Bot. Choose another folder.": "{path}가 비공개 Bot 전용 폴더와 겹칩니다. 다른 폴더를 선택하세요.",
       "Folder path": "폴더 경로",
       "Full path of a folder": "폴더의 전체 경로",
       "Use this folder": "이 폴더 사용",
@@ -13558,6 +13570,10 @@ var init_es = __esm({
       "Choose a folder…": "Elegir una carpeta…",
       "Browse folders…": "Explorar carpetas…",
       "Enter a path…": "Introducir una ruta…",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.": "{path} contiene datos de DS Bot o DeepSeek Harness. Elige una carpeta de proyecto como {suggestion}.",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.": "{path} contiene datos de DS Bot o DeepSeek Harness. Elige una subcarpeta de proyecto.",
+      "{path} is in a protected data location. Choose a folder outside it.": "{path} está en una ubicación de datos protegida. Elige una carpeta fuera de ella.",
+      "{path} overlaps a folder reserved for a private Bot. Choose another folder.": "{path} se solapa con una carpeta reservada para un Bot privado. Elige otra carpeta.",
       "Folder path": "Ruta de la carpeta",
       "Full path of a folder": "Ruta completa de una carpeta",
       "Use this folder": "Usar esta carpeta",
@@ -17549,6 +17565,10 @@ var init_fr = __esm({
       "Choose a folder…": "Choisir un dossier…",
       "Browse folders…": "Parcourir les dossiers…",
       "Enter a path…": "Saisir un chemin…",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.": "{path} contient des données de DS Bot ou de DeepSeek Harness. Choisissez un dossier de projet comme {suggestion}.",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.": "{path} contient des données de DS Bot ou de DeepSeek Harness. Choisissez un sous-dossier de projet.",
+      "{path} is in a protected data location. Choose a folder outside it.": "{path} se trouve dans un emplacement de données protégé. Choisissez un dossier en dehors de cet emplacement.",
+      "{path} overlaps a folder reserved for a private Bot. Choose another folder.": "{path} chevauche un dossier réservé à un Bot privé. Choisissez un autre dossier.",
       "Folder path": "Chemin du dossier",
       "Full path of a folder": "Chemin complet d’un dossier",
       "Use this folder": "Utiliser ce dossier",
@@ -21579,6 +21599,10 @@ var init_de = __esm({
       "Choose a folder…": "Ordner auswählen…",
       "Browse folders…": "Ordner durchsuchen…",
       "Enter a path…": "Pfad eingeben…",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.": "{path} enthält Daten von DS Bot oder DeepSeek Harness. Wähle einen Projektordner wie {suggestion}.",
+      "{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.": "{path} enthält Daten von DS Bot oder DeepSeek Harness. Wähle einen Projektunterordner.",
+      "{path} is in a protected data location. Choose a folder outside it.": "{path} liegt an einem geschützten Datenspeicherort. Wähle einen Ordner außerhalb dieses Bereichs.",
+      "{path} overlaps a folder reserved for a private Bot. Choose another folder.": "{path} überschneidet sich mit einem Ordner, der einem privaten Bot vorbehalten ist. Wähle einen anderen Ordner.",
       "Folder path": "Ordnerpfad",
       "Full path of a folder": "Vollständiger Pfad eines Ordners",
       "Use this folder": "Diesen Ordner verwenden",
@@ -32641,6 +32665,7 @@ function teamActions({ call: call2, after, partFor, roster, ui, live, cards, hel
     folders: () => call2("folders"),
     folderPick: () => call2("folder-pick"),
     folderList: (path2) => call2("folder-list", { path: path2 ?? "" }),
+    folderCheck: (paths, options) => call2("folder-check", { paths, ...options }),
     setTeamWorkspace: (path2) => after(call2("team-workspace", { path: path2 })),
     deleteBot: (id) => after(call2("delete-bot", { id })),
     releasePrivate: (id) => after(call2("private-release", { id })),
@@ -46295,6 +46320,36 @@ var import_react28 = require("react");
 var import_react_dom4 = require("react-dom");
 var MAX_EXTRA_DIRS = 8;
 var MAX_REMEMBERED = 24;
+var CHECK_BATCH_SIZE = 128;
+async function checkPaths(actions, paths, options) {
+  if (typeof actions?.folderCheck !== "function") return [];
+  const batches2 = [];
+  for (let i = 0; i < paths.length; i += CHECK_BATCH_SIZE) {
+    batches2.push(actions.folderCheck(paths.slice(i, i + CHECK_BATCH_SIZE), options));
+  }
+  return (await Promise.all(batches2)).flatMap((response) => response.results);
+}
+function folderProblem(result) {
+  if (!result || result.ok) return "";
+  const { path: path2, suggestion } = result;
+  switch (result.reason) {
+    case "contains-data":
+      return suggestion ? t("{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.", { path: path2, suggestion }) : t("{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.", { path: path2 });
+    case "data-root":
+    case "inside-data":
+      return t("{path} is in a protected data location. Choose a folder outside it.", { path: path2 });
+    case "private-clash":
+      return t("{path} overlaps a folder reserved for a private Bot. Choose another folder.", { path: path2 });
+    case "missing":
+      return hostText(`There is no folder at ${path2}`);
+    case "not-folder":
+      return hostText(`${path2} is a file, not a folder`);
+    case "not-absolute":
+      return hostText(`Give the full path of the folder, not ${path2}`);
+    default:
+      return "";
+  }
+}
 var folderName = (path2) => String(path2).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || String(path2);
 var Tick = ({ on }) => (0, import_react28.createElement)("span", { className: "bt-model-tick", "aria-hidden": true }, on ? (0, import_react28.createElement)(CheckIcon) : null);
 var parsePathLines = (text) => [...new Set(String(text ?? "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean))];
@@ -46379,6 +46434,7 @@ var mergeFolderEntries = (base, additions, skipPath = "") => {
   return out;
 };
 function FolderMenu({
+  botId,
   value,
   extraDirs = [],
   maxExtra = MAX_EXTRA_DIRS,
@@ -46402,8 +46458,17 @@ function FolderMenu({
   const [multiMode, setMultiMode] = (0, import_react28.useState)(allowMultiple && committedSel.extraDirs.length > 0);
   const [draftSel, setDraftSel] = (0, import_react28.useState)(committedSel);
   const [sessionFolders, setSessionFolders] = (0, import_react28.useState)([]);
+  const [typedCheck, setTypedCheck] = (0, import_react28.useState)(null);
+  const [rowCheck, setRowCheck] = (0, import_react28.useState)(null);
+  const [nativePicking, setNativePicking] = (0, import_react28.useState)(false);
   const rememberedRef = (0, import_react28.useRef)([]);
   const activeRef = (0, import_react28.useRef)(false);
+  const openId = (0, import_react28.useRef)(0);
+  const browseId = (0, import_react28.useRef)(0);
+  const nativeRef = (0, import_react28.useRef)(false);
+  (0, import_react28.useEffect)(() => () => {
+    activeRef.current = false;
+  }, []);
   const initialRef = (0, import_react28.useRef)(committedSel);
   const draftRef = (0, import_react28.useRef)(committedSel);
   const multiRef = (0, import_react28.useRef)(multiMode);
@@ -46465,6 +46530,51 @@ function FolderMenu({
   const menuExtraCount = menuSel.extraDirs.length;
   const totalSelected = 1 + menuExtraCount;
   const atLimit = multi && Number.isFinite(maxExtra) && menuExtraCount >= maxExtra;
+  const folders = teamPath ? sessionFolders.filter((folder) => folder.path !== teamPath) : sessionFolders;
+  const inside = listing?.entries?.filter((entry) => !entry.hidden) ?? [];
+  const parsedDraft = multi ? parsePathLines(typedDraft) : typedDraft.trim() ? [typedDraft.trim()] : [];
+  const canCheck = typeof actions?.folderCheck === "function";
+  const typedKey = JSON.stringify(parsedDraft);
+  const rowKey = JSON.stringify(view === "browse" && listing ? [.../* @__PURE__ */ new Set([listing.path, ...inside.map((entry) => entry.path)])] : view === "list" ? folders.map((folder) => folder.path) : []);
+  const typedPending = canCheck && parsedDraft.length > 0 && typedCheck?.key !== typedKey;
+  const typedProblem = typedCheck?.key === typedKey ? folderProblem(typedCheck.result) : "";
+  const checkedRows = rowCheck?.key === rowKey ? rowCheck.results : void 0;
+  const rowsPending = canCheck && rowKey !== "[]" && checkedRows === void 0;
+  const rowProblem = (path2) => folderProblem(checkedRows?.get(path2));
+  (0, import_react28.useEffect)(() => {
+    if (!isOpen || view !== "type" || !canCheck || typedKey === "[]") return void 0;
+    let live = true;
+    const timer2 = setTimeout(() => {
+      void checkPaths(actions, JSON.parse(typedKey), { botId, workspace: team, suggest: true }).then(
+        (results) => {
+          if (live) setTypedCheck({ key: typedKey, result: results.find((result) => !result.ok) });
+        },
+        () => {
+          if (live) setTypedCheck({ key: typedKey });
+        }
+      );
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer2);
+    };
+  }, [isOpen, view, canCheck, actions, typedKey, botId, team]);
+  (0, import_react28.useEffect)(() => {
+    if (!isOpen || !canCheck || rowKey === "[]") return void 0;
+    let live = true;
+    const paths = JSON.parse(rowKey);
+    void checkPaths(actions, paths, { botId, workspace: team, suggest: view === "browse" }).then(
+      (results) => {
+        if (live) setRowCheck({ key: rowKey, results: new Map(results.map((result) => [result.path, result])) });
+      },
+      () => {
+        if (live) setRowCheck({ key: rowKey, results: /* @__PURE__ */ new Map() });
+      }
+    );
+    return () => {
+      live = false;
+    };
+  }, [isOpen, canCheck, actions, rowKey, botId, team, view, listing]);
   const isPathChecked = (path2) => {
     if (!path2) return false;
     if (!multi) return path2 === menuSel.workDir;
@@ -46483,6 +46593,9 @@ function FolderMenu({
     draftRef.current = committedSel;
     multiRef.current = startMulti;
     activeRef.current = true;
+    openId.current += 1;
+    setRowCheck(null);
+    setTypedCheck(null);
     setView("list");
     setProblem("");
     setDraftSel(committedSel);
@@ -46507,7 +46620,8 @@ function FolderMenu({
     }
     openMenu();
   };
-  const commitSingle = (path2) => {
+  const commitSingle = (path2, checked = false) => {
+    if (!checked && path2 && (rowsPending || rowProblem(path2))) return;
     activeRef.current = false;
     const next = applyFolderOp(initialRef.current, { type: "pickSingle", path: path2, teamPath });
     draftRef.current = next;
@@ -46547,6 +46661,7 @@ function FolderMenu({
   const toggleMulti = (path2) => {
     if (!path2) return;
     const already = isPathChecked(path2);
+    if (!already && (rowsPending || rowProblem(path2))) return;
     if (!already && atLimit) {
       setProblem(t("Up to {count} extra folders.", { count: maxExtra }));
       return;
@@ -46564,42 +46679,56 @@ function FolderMenu({
   };
   const browse = (path2) => {
     setProblem("");
+    const current2 = openId.current;
+    const request2 = ++browseId.current;
+    const active = () => activeRef.current && current2 === openId.current && request2 === browseId.current;
     void Promise.resolve(actions.folderList(path2)).then((next) => {
+      if (!active()) return;
+      setRowCheck(null);
       setListing(next);
       setView("browse");
-    }).catch((failure) => setProblem(failure?.message ?? String(failure)));
+    }).catch((failure) => {
+      if (active()) setProblem(hostText(failure?.message ?? String(failure)));
+    });
   };
   const pickNative = () => {
-    const base = draftRef.current;
-    const initial = initialRef.current;
-    const tp = teamPath;
-    const isMulti = multiRef.current;
-    activeRef.current = false;
-    close();
-    void run2(Promise.resolve(actions.folderPick()).then((path2) => {
-      if (allowMultiple && isMulti) {
-        const next = path2 ? applyFolderOp(base, { type: "addMany", paths: [path2], teamPath: tp }) : base;
-        if (path2) rememberEntries([path2]);
-        if (!sameSelection(next, initial)) return onCommitRef.current?.({ workDir: next.workDir, extraDirs: next.extraDirs });
-        return void 0;
+    if (nativeRef.current) return;
+    nativeRef.current = true;
+    setNativePicking(true);
+    setProblem("");
+    const current2 = openId.current;
+    const active = () => activeRef.current && current2 === openId.current;
+    void run2((async () => {
+      const path2 = await actions.folderPick();
+      if (!path2 || !active()) return;
+      const results = await checkPaths(actions, [path2], { botId, workspace: team, suggest: true }).catch(() => []);
+      if (!active()) return;
+      const error = folderProblem(results[0]);
+      if (error) {
+        setProblem(error);
+        return;
       }
-      if (!path2) {
-        if (allowMultiple) {
-          const collapsed = { workDir: base.workDir, extraDirs: [] };
-          if (!sameSelection(collapsed, initial)) return onCommitRef.current?.(collapsed);
-        }
-        return void 0;
+      if (!allowMultiple || !multiRef.current) {
+        commitSingle(path2, true);
+        return;
       }
+      const next = applyFolderOp(draftRef.current, { type: "addMany", paths: [path2], teamPath });
+      if (Number.isFinite(maxExtra) && next.extraDirs.length > maxExtra) {
+        setProblem(t("Up to {count} extra folders.", { count: maxExtra }));
+        return;
+      }
+      draftRef.current = next;
+      setDraftSel(next);
       rememberEntries([path2]);
-      if (allowMultiple) {
-        const next = applyFolderOp(initial, { type: "pickSingle", path: path2, teamPath: tp });
-        if (!sameSelection(next, initial)) return onCommitRef.current?.(next);
-        return void 0;
-      }
-      return onPick?.(path2);
+      setSessionFolders((prev) => mergeFolderEntries(prev, [path2], teamPath));
+      finishDone();
+    })().finally(() => {
+      nativeRef.current = false;
+      setNativePicking(false);
     }));
   };
   const typed = () => {
+    if (typedPending || typedProblem) return;
     if (multi) {
       const paths = parsePathLines(typedDraft);
       if (paths.length === 0) return;
@@ -46620,11 +46749,9 @@ function FolderMenu({
     const path2 = typedDraft.trim();
     if (path2 !== "") {
       setTypedDraft("");
-      commitSingle(path2);
+      commitSingle(path2, true);
     }
   };
-  const folders = teamPath ? sessionFolders.filter((folder) => folder.path !== teamPath) : sessionFolders;
-  const parsedDraft = multi ? parsePathLines(typedDraft) : [];
   const hasTopItems = !team || folders.length > 0;
   const modeBar = allowMultiple ? (0, import_react28.createElement)(
     import_react28.Fragment,
@@ -46653,6 +46780,10 @@ function FolderMenu({
     ),
     (0, import_react28.createElement)("div", { className: "bt-menu-sep", role: "separator" })
   ) : null;
+  const changeTyped = (event) => {
+    setProblem("");
+    setTypedDraft(event.target.value);
+  };
   const defaultBlockedByLimit = multi && !defaultChecked && atLimit;
   const listView = (0, import_react28.createElement)(
     "div",
@@ -46678,36 +46809,32 @@ function FolderMenu({
     ),
     folders.length > 0 ? (0, import_react28.createElement)("div", { className: "bt-model-group", role: "presentation" }, t("Folders")) : null,
     folders.map((folder) => {
-      if (multi) {
-        const isPicked = isPathChecked(folder.path);
-        const blockedByLimit = !isPicked && atLimit;
-        return (0, import_react28.createElement)(
-          "button",
-          {
-            key: folder.path,
-            type: "button",
-            role: "menuitemcheckbox",
-            "aria-checked": isPicked,
-            disabled: blockedByLimit,
-            title: blockedByLimit ? t("Up to {count} extra folders.", { count: maxExtra }) : folder.path,
-            onClick: () => toggleMulti(folder.path)
-          },
-          (0, import_react28.createElement)("span", { className: "bt-folder-copy" }, (0, import_react28.createElement)("span", { className: "bt-menu-label" }, folder.title), (0, import_react28.createElement)("span", { className: "bt-folder-path" }, folder.path)),
-          (0, import_react28.createElement)(Tick, { on: isPicked })
-        );
-      }
+      const isPicked = isPathChecked(folder.path);
+      const removing = multi && isPicked;
+      const warning = rowProblem(folder.path);
+      const blockedByLimit = !isPicked && atLimit;
       return (0, import_react28.createElement)(
         "button",
-        { key: folder.path, type: "button", role: "menuitemradio", "aria-checked": folder.path === menuSel.workDir, title: folder.path, onClick: () => commitSingle(folder.path) },
+        {
+          key: folder.path,
+          type: "button",
+          role: multi ? "menuitemcheckbox" : "menuitemradio",
+          "aria-checked": isPicked,
+          disabled: !removing && (rowsPending || Boolean(warning) || blockedByLimit),
+          "data-folder-problem": Boolean(warning) || void 0,
+          title: warning || (blockedByLimit ? t("Up to {count} extra folders.", { count: maxExtra }) : folder.path),
+          onClick: () => multi ? toggleMulti(folder.path) : commitSingle(folder.path)
+        },
         (0, import_react28.createElement)("span", { className: "bt-folder-copy" }, (0, import_react28.createElement)("span", { className: "bt-menu-label" }, folder.title), (0, import_react28.createElement)("span", { className: "bt-folder-path" }, folder.path)),
-        (0, import_react28.createElement)(Tick, { on: folder.path === menuSel.workDir })
+        (0, import_react28.createElement)(Tick, { on: isPicked })
       );
     }),
     hasTopItems ? (0, import_react28.createElement)("div", { className: "bt-menu-sep", role: "separator" }) : null,
-    info?.picker === "native" ? (0, import_react28.createElement)("button", { type: "button", role: "menuitem", disabled: atLimit, onClick: pickNative }, (0, import_react28.createElement)(FolderIcon), (0, import_react28.createElement)("span", { className: "bt-menu-label" }, t("Choose a folder…"))) : null,
+    info?.picker === "native" ? (0, import_react28.createElement)("button", { type: "button", role: "menuitem", disabled: atLimit || nativePicking, onClick: pickNative }, (0, import_react28.createElement)(FolderIcon), (0, import_react28.createElement)("span", { className: "bt-menu-label" }, t("Choose a folder…"))) : null,
     info?.picker === "browse" ? (0, import_react28.createElement)("button", { type: "button", role: "menuitem", onClick: () => browse(menuSel.workDir || (teamPath || void 0)) }, (0, import_react28.createElement)(FolderIcon), (0, import_react28.createElement)("span", { className: "bt-menu-label" }, t("Browse folders…"))) : null,
-    (0, import_react28.createElement)("button", { type: "button", role: "menuitem", disabled: atLimit, onClick: () => {
+    (0, import_react28.createElement)("button", { type: "button", role: "menuitem", disabled: atLimit || nativePicking, onClick: () => {
       setProblem("");
+      setTypedCheck(null);
       setTypedDraft(multi ? "" : menuSel.workDir || "");
       setView("type");
     } }, (0, import_react28.createElement)(PencilIcon), (0, import_react28.createElement)("span", { className: "bt-menu-label" }, multi ? t("Enter paths…") : t("Enter a path…"))),
@@ -46727,11 +46854,9 @@ function FolderMenu({
       value: typedDraft,
       spellCheck: false,
       "aria-label": t("Folder paths"),
+      "aria-invalid": Boolean(typedProblem) || void 0,
       placeholder: t("One folder path per line"),
-      onChange: (event) => {
-        setProblem("");
-        setTypedDraft(event.target.value);
-      },
+      onChange: changeTyped,
       onKeyDown: (event) => {
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
           event.preventDefault();
@@ -46745,22 +46870,26 @@ function FolderMenu({
       spellCheck: false,
       "aria-label": t("Folder path"),
       placeholder: t("Full path of a folder"),
-      onChange: (event) => setTypedDraft(event.target.value),
+      "aria-invalid": Boolean(typedProblem) || void 0,
+      onChange: changeTyped,
       onKeyDown: (event) => {
-        if (event.key === "Enter" && !event.nativeEvent.isComposing) typed();
+        if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          typed();
+        }
       }
     }),
     (0, import_react28.createElement)("button", {
       type: "button",
       className: "bt-folder-use",
-      disabled: multi ? parsedDraft.length === 0 : typedDraft.trim() === "",
+      disabled: parsedDraft.length === 0 || typedPending || Boolean(typedProblem),
       onClick: typed
     }, multi ? parsedDraft.length > 1 ? t("Add {count} folders", { count: parsedDraft.length }) : t("Add folder") : t("Use this folder"))
   );
   const parent = listing?.crumbs?.length > 1 ? listing.crumbs.at(-2) : void 0;
-  const inside = listing?.entries?.filter((entry) => !entry.hidden) ?? [];
   const currentIsPicked = Boolean(listing?.path && isPathChecked(listing.path));
-  const currentBlockedByLimit = !currentIsPicked && atLimit;
+  const currentProblem = listing ? rowProblem(listing.path) : "";
+  const currentBlocked = !(multi && currentIsPicked) && (rowsPending || Boolean(currentProblem) || atLimit);
   const browseView = listing ? (0, import_react28.createElement)(
     "div",
     { key: `browse:${listing.path}`, className: "bt-folder-view" },
@@ -46771,10 +46900,17 @@ function FolderMenu({
     (0, import_react28.createElement)("div", { className: "bt-folder-path bt-folder-here" }, listing.path),
     parent ? (0, import_react28.createElement)("button", { type: "button", role: "menuitem", title: parent.path, onClick: () => browse(parent.path) }, (0, import_react28.createElement)(FolderIcon), (0, import_react28.createElement)("span", { className: "bt-menu-label" }, t("Up one level"))) : null,
     inside.map((entry) => {
+      const warning = rowProblem(entry.path);
+      const navProps = {
+        type: "button",
+        title: warning || entry.path,
+        onClick: () => browse(entry.path),
+        "data-folder-problem": Boolean(warning) || void 0
+      };
       if (!multi) {
         return (0, import_react28.createElement)(
           "button",
-          { key: entry.path, type: "button", role: "menuitem", onClick: () => browse(entry.path) },
+          { key: entry.path, role: "menuitem", ...navProps },
           (0, import_react28.createElement)(FolderIcon),
           (0, import_react28.createElement)("span", { className: "bt-menu-label" }, entry.name),
           (0, import_react28.createElement)(ChevronRightIcon)
@@ -46787,7 +46923,7 @@ function FolderMenu({
         { key: entry.path, className: "bt-folder-browse-row" },
         (0, import_react28.createElement)(
           "button",
-          { type: "button", className: "bt-folder-browse-nav", title: entry.path, onClick: () => browse(entry.path) },
+          { className: "bt-folder-browse-nav", ...navProps },
           (0, import_react28.createElement)(FolderIcon),
           (0, import_react28.createElement)("span", { className: "bt-menu-label" }, entry.name),
           (0, import_react28.createElement)(ChevronRightIcon)
@@ -46798,9 +46934,10 @@ function FolderMenu({
           className: "bt-folder-pick-toggle",
           "aria-checked": isPicked,
           "data-picked": isPicked || void 0,
-          disabled: blockedByLimit,
+          disabled: !isPicked && (rowsPending || Boolean(warning) || blockedByLimit),
+          "data-folder-problem": Boolean(warning) || void 0,
           "aria-label": isPicked ? t("Remove {folder}", { folder: entry.path }) : t("Add {folder}", { folder: entry.path }),
-          title: blockedByLimit ? t("Up to {count} extra folders.", { count: maxExtra }) : isPicked ? t("Remove") : t("Add folder"),
+          title: warning || (blockedByLimit ? t("Up to {count} extra folders.", { count: maxExtra }) : isPicked ? t("Remove") : t("Add folder")),
           onClick: () => toggleMulti(entry.path)
         }, isPicked ? (0, import_react28.createElement)(CheckIcon) : (0, import_react28.createElement)(PlusIcon))
       );
@@ -46815,7 +46952,8 @@ function FolderMenu({
       (0, import_react28.createElement)("button", {
         type: "button",
         className: "bt-folder-use",
-        disabled: currentBlockedByLimit,
+        disabled: currentBlocked,
+        title: currentProblem || void 0,
         onClick: () => toggleMulti(listing.path)
       }, currentIsPicked ? t("Remove this folder") : t("Add this folder")),
       (0, import_react28.createElement)(
@@ -46823,9 +46961,10 @@ function FolderMenu({
         { type: "button", className: "bt-folder-done", onClick: finishDone },
         totalSelected > 1 ? t("Done ({count})", { count: totalSelected }) : t("Done")
       )
-    ) : (0, import_react28.createElement)("button", { type: "button", className: "bt-folder-use", onClick: () => commitSingle(listing.path) }, t("Use this folder"))
+    ) : (0, import_react28.createElement)("button", { type: "button", className: "bt-folder-use", disabled: currentBlocked, title: currentProblem || void 0, onClick: () => commitSingle(listing.path) }, t("Use this folder"))
   ) : null;
   const shownView = view === "type" ? typeView : view === "browse" && browseView ? browseView : listView;
+  const shownProblem = problem || (view === "type" ? typedProblem : view === "browse" ? currentProblem : "");
   const committedExtras = committedSel.extraDirs;
   const committedExtraCount = committedExtras.length;
   const triggerName = committedExtraCount > 0 ? `${committedSel.workDir ? folderName(committedSel.workDir) : fallback} +${committedExtraCount}` : committedSel.workDir ? folderName(committedSel.workDir) : fallback;
@@ -46860,11 +46999,12 @@ function FolderMenu({
       "div",
       { ref: menu, className: `bt-menu bt-model-menu bt-folder-menu${shownPlace.bottom !== void 0 ? " bt-menu-up" : ""}`, role: "menu", "aria-label": team ? t("Team workspace") : t("Working folder"), style: shownPlace, "data-leaving": leaving || void 0 },
       shownView,
-      problem ? (0, import_react28.createElement)("div", { className: "bt-folder-error", role: "alert" }, problem) : null
+      shownProblem ? (0, import_react28.createElement)("div", { className: "bt-folder-error", role: "alert" }, shownProblem) : null
     ), document.body) : null
   );
 }
 function WorkingFolders({
+  botId,
   workDir,
   extraDirs = [],
   group = false,
@@ -46939,6 +47079,7 @@ function WorkingFolders({
     return settled;
   };
   const menuProps = multiple ? {
+    botId,
     value: shown.workDir || void 0,
     extraDirs: shown.extraDirs,
     group,
@@ -46949,6 +47090,7 @@ function WorkingFolders({
     disabled,
     onCommit: commit
   } : {
+    botId,
     value: shown.workDir || void 0,
     group,
     multiple: false,
@@ -46993,6 +47135,8 @@ var FOLDER_CSS = `
 .bt-folder-input{height:30px;margin:2px 4px;padding:0 8px;border:1px solid var(--bt-line-2);border-radius:8px;background:var(--bt-main);color:var(--bt-ink);font:inherit;font-size:13px;outline:none;box-sizing:border-box}
 .bt-folder-textarea{height:auto;min-height:84px;padding:6px 8px;resize:vertical;line-height:18px}
 .bt-folder-input:focus{border-color:var(--bt-accent)}
+.bt-folder-input[aria-invalid=true]{border-color:var(--bt-danger)}
+.bt-menu button[data-folder-problem] .bt-menu-label,.bt-menu .bt-folder-pick-toggle[data-folder-problem]{color:var(--bt-danger)}
 .bt-menu .bt-folder-use{justify-content:center;font-weight:500;color:var(--bt-accent)}
 .bt-menu .bt-folder-use:disabled{color:var(--bt-ink-3);cursor:default;background:none}
 .bt-menu .bt-folder-done{justify-content:center;color:var(--bt-ink-2);font-weight:500}
@@ -50276,6 +50420,7 @@ function BotSettingsForm({ bot, roster, actions, run: run2 }) {
       Card2,
       { title: t("Working folder") },
       (0, import_react35.createElement)(WorkingFolders, {
+        botId: bot.id,
         workDir: bot.workDir,
         extraDirs: bot.extraDirs,
         multiple: bot.private !== true,
@@ -82982,6 +83127,7 @@ function DetailsDrawer({ sessionId, startRenaming, startTab, hasStrip, roster, a
           { key: "folder", className: "bt-drawer-model" },
           (0, import_react103.createElement)("div", { className: "bt-section-title" }, t("Working folder")),
           (0, import_react103.createElement)(WorkingFolders, {
+            botId: bot.id,
             workDir: bot.workDir,
             extraDirs: bot.extraDirs ?? [],
             multiple: bot.private !== true,

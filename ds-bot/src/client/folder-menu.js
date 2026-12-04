@@ -2,10 +2,44 @@ import { createElement as h, Fragment, useEffect, useRef, useState } from 'react
 import { createPortal } from 'react-dom'
 import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, FolderIcon, PencilIcon, PlusIcon } from './icons.js'
 import { Caret, useAnchoredMenu } from './model-menu.js'
-import { t } from './i18n.js'
+import { hostText, t } from './i18n.js'
 
 export const MAX_EXTRA_DIRS = 8
 const MAX_REMEMBERED = 24
+const CHECK_BATCH_SIZE = 128
+
+async function checkPaths(actions, paths, options) {
+  if (typeof actions?.folderCheck !== 'function') return []
+  const batches = []
+  for (let i = 0; i < paths.length; i += CHECK_BATCH_SIZE) {
+    batches.push(actions.folderCheck(paths.slice(i, i + CHECK_BATCH_SIZE), options))
+  }
+  return (await Promise.all(batches)).flatMap(response => response.results)
+}
+
+function folderProblem(result) {
+  if (!result || result.ok) return ''
+  const { path, suggestion } = result
+  switch (result.reason) {
+    case 'contains-data':
+      return suggestion
+        ? t('{path} contains DS Bot or DeepSeek Harness data. Choose a project folder such as {suggestion}.', { path, suggestion })
+        : t('{path} contains DS Bot or DeepSeek Harness data. Choose a project subfolder.', { path })
+    case 'data-root':
+    case 'inside-data':
+      return t('{path} is in a protected data location. Choose a folder outside it.', { path })
+    case 'private-clash':
+      return t('{path} overlaps a folder reserved for a private Bot. Choose another folder.', { path })
+    case 'missing':
+      return hostText(`There is no folder at ${path}`)
+    case 'not-folder':
+      return hostText(`${path} is a file, not a folder`)
+    case 'not-absolute':
+      return hostText(`Give the full path of the folder, not ${path}`)
+    default:
+      return ''
+  }
+}
 
 // The last segment of a host path, Windows or POSIX; a root keeps its own spelling.
 export const folderName = path => String(path).replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(path)
@@ -111,6 +145,7 @@ const mergeFolderEntries = (base, additions, skipPath = '') => {
 // per-click saves. Closing via Done or clicking outside commits once atomically; Escape
 // discards uncommitted changes. `team` and private Bots stay strictly single-select.
 export function FolderMenu({
+  botId,
   value,
   extraDirs = [],
   maxExtra = MAX_EXTRA_DIRS,
@@ -134,9 +169,16 @@ export function FolderMenu({
   const [multiMode, setMultiMode] = useState(allowMultiple && committedSel.extraDirs.length > 0)
   const [draftSel, setDraftSel] = useState(committedSel)
   const [sessionFolders, setSessionFolders] = useState([])
+  const [typedCheck, setTypedCheck] = useState(null)
+  const [rowCheck, setRowCheck] = useState(null)
+  const [nativePicking, setNativePicking] = useState(false)
 
   const rememberedRef = useRef([])
   const activeRef = useRef(false)
+  const openId = useRef(0)
+  const browseId = useRef(0)
+  const nativeRef = useRef(false)
+  useEffect(() => () => { activeRef.current = false }, [])
   const initialRef = useRef(committedSel)
   const draftRef = useRef(committedSel)
   const multiRef = useRef(multiMode)
@@ -210,6 +252,43 @@ export function FolderMenu({
   const menuExtraCount = menuSel.extraDirs.length
   const totalSelected = 1 + menuExtraCount
   const atLimit = multi && Number.isFinite(maxExtra) && menuExtraCount >= maxExtra
+  const folders = teamPath ? sessionFolders.filter(folder => folder.path !== teamPath) : sessionFolders
+  const inside = listing?.entries?.filter(entry => !entry.hidden) ?? []
+  const parsedDraft = multi ? parsePathLines(typedDraft) : (typedDraft.trim() ? [typedDraft.trim()] : [])
+  const canCheck = typeof actions?.folderCheck === 'function'
+  const typedKey = JSON.stringify(parsedDraft)
+  const rowKey = JSON.stringify(view === 'browse' && listing
+    ? [...new Set([listing.path, ...inside.map(entry => entry.path)])]
+    : view === 'list' ? folders.map(folder => folder.path) : [])
+  const typedPending = canCheck && parsedDraft.length > 0 && typedCheck?.key !== typedKey
+  const typedProblem = typedCheck?.key === typedKey ? folderProblem(typedCheck.result) : ''
+  const checkedRows = rowCheck?.key === rowKey ? rowCheck.results : undefined
+  const rowsPending = canCheck && rowKey !== '[]' && checkedRows === undefined
+  const rowProblem = path => folderProblem(checkedRows?.get(path))
+
+  useEffect(() => {
+    if (!isOpen || view !== 'type' || !canCheck || typedKey === '[]') return undefined
+    let live = true
+    const timer = setTimeout(() => {
+      void checkPaths(actions, JSON.parse(typedKey), { botId, workspace: team, suggest: true }).then(
+        results => { if (live) setTypedCheck({ key: typedKey, result: results.find(result => !result.ok) }) },
+        () => { if (live) setTypedCheck({ key: typedKey }) },
+      )
+    }, 250)
+    return () => { live = false; clearTimeout(timer) }
+  }, [isOpen, view, canCheck, actions, typedKey, botId, team])
+
+  useEffect(() => {
+    if (!isOpen || !canCheck || rowKey === '[]') return undefined
+    let live = true
+    const paths = JSON.parse(rowKey)
+    // Browsing remains possible through a blocked parent, so the user can reach a project below it.
+    void checkPaths(actions, paths, { botId, workspace: team, suggest: view === 'browse' }).then(
+      results => { if (live) setRowCheck({ key: rowKey, results: new Map(results.map(result => [result.path, result])) }) },
+      () => { if (live) setRowCheck({ key: rowKey, results: new Map() }) },
+    )
+    return () => { live = false }
+  }, [isOpen, canCheck, actions, rowKey, botId, team, view, listing])
 
   const isPathChecked = (path) => {
     if (!path) return false
@@ -231,6 +310,9 @@ export function FolderMenu({
     draftRef.current = committedSel
     multiRef.current = startMulti
     activeRef.current = true
+    openId.current += 1
+    setRowCheck(null)
+    setTypedCheck(null)
     setView('list')
     setProblem('')
     setDraftSel(committedSel)
@@ -258,7 +340,8 @@ export function FolderMenu({
     openMenu()
   }
 
-  const commitSingle = (path) => {
+  const commitSingle = (path, checked = false) => {
+    if (!checked && path && (rowsPending || rowProblem(path))) return
     activeRef.current = false
     const next = applyFolderOp(initialRef.current, { type: 'pickSingle', path, teamPath })
     draftRef.current = next
@@ -301,6 +384,7 @@ export function FolderMenu({
   const toggleMulti = (path) => {
     if (!path) return
     const already = isPathChecked(path)
+    if (!already && (rowsPending || rowProblem(path))) return
     if (!already && atLimit) {
       setProblem(t('Up to {count} extra folders.', { count: maxExtra }))
       return
@@ -320,42 +404,56 @@ export function FolderMenu({
 
   const browse = (path) => {
     setProblem('')
-    void Promise.resolve(actions.folderList(path)).then((next) => { setListing(next); setView('browse') })
-      .catch(failure => setProblem(failure?.message ?? String(failure)))
+    const current = openId.current
+    const request = ++browseId.current
+    const active = () => activeRef.current && current === openId.current && request === browseId.current
+    void Promise.resolve(actions.folderList(path)).then((next) => {
+      if (!active()) return
+      setRowCheck(null)
+      setListing(next)
+      setView('browse')
+    }).catch(failure => { if (active()) setProblem(hostText(failure?.message ?? String(failure))) })
   }
 
   const pickNative = () => {
-    const base = draftRef.current
-    const initial = initialRef.current
-    const tp = teamPath
-    const isMulti = multiRef.current
-    activeRef.current = false
-    close()
-    void run(Promise.resolve(actions.folderPick()).then((path) => {
-      if (allowMultiple && isMulti) {
-        const next = path ? applyFolderOp(base, { type: 'addMany', paths: [path], teamPath: tp }) : base
-        if (path) rememberEntries([path])
-        if (!sameSelection(next, initial)) return onCommitRef.current?.({ workDir: next.workDir, extraDirs: next.extraDirs })
-        return undefined
+    if (nativeRef.current) return
+    nativeRef.current = true
+    setNativePicking(true)
+    setProblem('')
+    const current = openId.current
+    const active = () => activeRef.current && current === openId.current
+    void run((async () => {
+      const path = await actions.folderPick()
+      if (!path || !active()) return
+      const results = await checkPaths(actions, [path], { botId, workspace: team, suggest: true }).catch(() => [])
+      if (!active()) return
+      const error = folderProblem(results[0])
+      if (error) {
+        setProblem(error)
+        return
       }
-      if (!path) {
-        if (allowMultiple) {
-          const collapsed = { workDir: base.workDir, extraDirs: [] }
-          if (!sameSelection(collapsed, initial)) return onCommitRef.current?.(collapsed)
-        }
-        return undefined
+      if (!allowMultiple || !multiRef.current) {
+        commitSingle(path, true)
+        return
       }
+      const next = applyFolderOp(draftRef.current, { type: 'addMany', paths: [path], teamPath })
+      if (Number.isFinite(maxExtra) && next.extraDirs.length > maxExtra) {
+        setProblem(t('Up to {count} extra folders.', { count: maxExtra }))
+        return
+      }
+      draftRef.current = next
+      setDraftSel(next)
       rememberEntries([path])
-      if (allowMultiple) {
-        const next = applyFolderOp(initial, { type: 'pickSingle', path, teamPath: tp })
-        if (!sameSelection(next, initial)) return onCommitRef.current?.(next)
-        return undefined
-      }
-      return onPick?.(path)
+      setSessionFolders(prev => mergeFolderEntries(prev, [path], teamPath))
+      finishDone()
+    })().finally(() => {
+      nativeRef.current = false
+      setNativePicking(false)
     }))
   }
 
   const typed = () => {
+    if (typedPending || typedProblem) return
     if (multi) {
       const paths = parsePathLines(typedDraft)
       if (paths.length === 0) return
@@ -376,12 +474,10 @@ export function FolderMenu({
     const path = typedDraft.trim()
     if (path !== '') {
       setTypedDraft('')
-      commitSingle(path)
+      commitSingle(path, true)
     }
   }
 
-  const folders = teamPath ? sessionFolders.filter(folder => folder.path !== teamPath) : sessionFolders
-  const parsedDraft = multi ? parsePathLines(typedDraft) : []
   const hasTopItems = !team || folders.length > 0
 
   const modeBar = allowMultiple
@@ -402,6 +498,11 @@ export function FolderMenu({
       h('div', { className: 'bt-menu-sep', role: 'separator' }))
     : null
 
+  const changeTyped = (event) => {
+    setProblem('')
+    setTypedDraft(event.target.value)
+  }
+
   const defaultBlockedByLimit = multi && !defaultChecked && atLimit
   const listView = h('div', { key: 'list', className: 'bt-folder-view' },
     modeBar,
@@ -419,29 +520,27 @@ export function FolderMenu({
     h(Tick, { on: defaultChecked })),
     folders.length > 0 ? h('div', { className: 'bt-model-group', role: 'presentation' }, t('Folders')) : null,
     folders.map((folder) => {
-      if (multi) {
-        const isPicked = isPathChecked(folder.path)
-        const blockedByLimit = !isPicked && atLimit
-        return h('button', {
-          key: folder.path,
-          type: 'button',
-          role: 'menuitemcheckbox',
-          'aria-checked': isPicked,
-          disabled: blockedByLimit,
-          title: blockedByLimit ? t('Up to {count} extra folders.', { count: maxExtra }) : folder.path,
-          onClick: () => toggleMulti(folder.path),
-        },
+      const isPicked = isPathChecked(folder.path)
+      const removing = multi && isPicked
+      const warning = rowProblem(folder.path)
+      const blockedByLimit = !isPicked && atLimit
+      return h('button', {
+        key: folder.path,
+        type: 'button',
+        role: multi ? 'menuitemcheckbox' : 'menuitemradio',
+        'aria-checked': isPicked,
+        disabled: !removing && (rowsPending || Boolean(warning) || blockedByLimit),
+        'data-folder-problem': Boolean(warning) || undefined,
+        title: warning || (blockedByLimit ? t('Up to {count} extra folders.', { count: maxExtra }) : folder.path),
+        onClick: () => multi ? toggleMulti(folder.path) : commitSingle(folder.path),
+      },
         h('span', { className: 'bt-folder-copy' }, h('span', { className: 'bt-menu-label' }, folder.title), h('span', { className: 'bt-folder-path' }, folder.path)),
         h(Tick, { on: isPicked }))
-      }
-      return h('button', { key: folder.path, type: 'button', role: 'menuitemradio', 'aria-checked': folder.path === menuSel.workDir, title: folder.path, onClick: () => commitSingle(folder.path) },
-        h('span', { className: 'bt-folder-copy' }, h('span', { className: 'bt-menu-label' }, folder.title), h('span', { className: 'bt-folder-path' }, folder.path)),
-        h(Tick, { on: folder.path === menuSel.workDir }))
     }),
     hasTopItems ? h('div', { className: 'bt-menu-sep', role: 'separator' }) : null,
-    info?.picker === 'native' ? h('button', { type: 'button', role: 'menuitem', disabled: atLimit, onClick: pickNative }, h(FolderIcon), h('span', { className: 'bt-menu-label' }, t('Choose a folder…'))) : null,
+    info?.picker === 'native' ? h('button', { type: 'button', role: 'menuitem', disabled: atLimit || nativePicking, onClick: pickNative }, h(FolderIcon), h('span', { className: 'bt-menu-label' }, t('Choose a folder…'))) : null,
     info?.picker === 'browse' ? h('button', { type: 'button', role: 'menuitem', onClick: () => browse(menuSel.workDir || (teamPath || undefined)) }, h(FolderIcon), h('span', { className: 'bt-menu-label' }, t('Browse folders…'))) : null,
-    h('button', { type: 'button', role: 'menuitem', disabled: atLimit, onClick: () => { setProblem(''); setTypedDraft(multi ? '' : (menuSel.workDir || '')); setView('type') } }, h(PencilIcon), h('span', { className: 'bt-menu-label' }, multi ? t('Enter paths…') : t('Enter a path…'))),
+    h('button', { type: 'button', role: 'menuitem', disabled: atLimit || nativePicking, onClick: () => { setProblem(''); setTypedCheck(null); setTypedDraft(multi ? '' : (menuSel.workDir || '')); setView('type') } }, h(PencilIcon), h('span', { className: 'bt-menu-label' }, multi ? t('Enter paths…') : t('Enter a path…'))),
     atLimit ? h('div', { className: 'bt-folder-limit' }, t('Up to {count} extra folders.', { count: maxExtra })) : null)
 
   const typeView = h('div', { key: 'type', className: 'bt-folder-view' },
@@ -454,8 +553,9 @@ export function FolderMenu({
           value: typedDraft,
           spellCheck: false,
           'aria-label': t('Folder paths'),
+          'aria-invalid': Boolean(typedProblem) || undefined,
           placeholder: t('One folder path per line'),
-          onChange: (event) => { setProblem(''); setTypedDraft(event.target.value) },
+          onChange: changeTyped,
           onKeyDown: (event) => {
             if (event.key === 'Enter' && (event.metaKey || event.ctrlKey) && !event.nativeEvent.isComposing) {
               event.preventDefault()
@@ -465,33 +565,41 @@ export function FolderMenu({
         })
       : h('input', {
           className: 'bt-folder-input', autoFocus: true, value: typedDraft, spellCheck: false, 'aria-label': t('Folder path'), placeholder: t('Full path of a folder'),
-          onChange: event => setTypedDraft(event.target.value),
-          onKeyDown: (event) => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) typed() },
+          'aria-invalid': Boolean(typedProblem) || undefined,
+          onChange: changeTyped,
+          onKeyDown: (event) => {
+            if (event.key === 'Enter' && !event.nativeEvent.isComposing) { event.preventDefault(); typed() }
+          },
         }),
     h('button', {
       type: 'button',
       className: 'bt-folder-use',
-      disabled: multi ? parsedDraft.length === 0 : typedDraft.trim() === '',
+      disabled: parsedDraft.length === 0 || typedPending || Boolean(typedProblem),
       onClick: typed,
     }, multi ? (parsedDraft.length > 1 ? t('Add {count} folders', { count: parsedDraft.length }) : t('Add folder')) : t('Use this folder')))
 
   const parent = listing?.crumbs?.length > 1 ? listing.crumbs.at(-2) : undefined
-  const inside = listing?.entries?.filter(entry => !entry.hidden) ?? []
   const currentIsPicked = Boolean(listing?.path && isPathChecked(listing.path))
-  const currentBlockedByLimit = !currentIsPicked && atLimit
+  const currentProblem = listing ? rowProblem(listing.path) : ''
+  const currentBlocked = !(multi && currentIsPicked) && (rowsPending || Boolean(currentProblem) || atLimit)
   const browseView = listing ? h('div', { key: `browse:${listing.path}`, className: 'bt-folder-view' },
     h('button', { type: 'button', className: 'bt-folder-back', onClick: () => { setProblem(''); setView('list') } }, h(ChevronLeftIcon), h('span', { className: 'bt-menu-label' }, t('Back'))),
     h('div', { className: 'bt-folder-path bt-folder-here' }, listing.path),
     parent ? h('button', { type: 'button', role: 'menuitem', title: parent.path, onClick: () => browse(parent.path) }, h(FolderIcon), h('span', { className: 'bt-menu-label' }, t('Up one level'))) : null,
     inside.map((entry) => {
+      const warning = rowProblem(entry.path)
+      const navProps = {
+        type: 'button', title: warning || entry.path, onClick: () => browse(entry.path),
+        'data-folder-problem': Boolean(warning) || undefined,
+      }
       if (!multi) {
-        return h('button', { key: entry.path, type: 'button', role: 'menuitem', onClick: () => browse(entry.path) },
+        return h('button', { key: entry.path, role: 'menuitem', ...navProps },
           h(FolderIcon), h('span', { className: 'bt-menu-label' }, entry.name), h(ChevronRightIcon))
       }
       const isPicked = isPathChecked(entry.path)
       const blockedByLimit = !isPicked && atLimit
       return h('div', { key: entry.path, className: 'bt-folder-browse-row' },
-        h('button', { type: 'button', className: 'bt-folder-browse-nav', title: entry.path, onClick: () => browse(entry.path) },
+        h('button', { className: 'bt-folder-browse-nav', ...navProps },
           h(FolderIcon), h('span', { className: 'bt-menu-label' }, entry.name), h(ChevronRightIcon)),
         h('button', {
           type: 'button',
@@ -499,9 +607,10 @@ export function FolderMenu({
           className: 'bt-folder-pick-toggle',
           'aria-checked': isPicked,
           'data-picked': isPicked || undefined,
-          disabled: blockedByLimit,
+          disabled: !isPicked && (rowsPending || Boolean(warning) || blockedByLimit),
+          'data-folder-problem': Boolean(warning) || undefined,
           'aria-label': isPicked ? t('Remove {folder}', { folder: entry.path }) : t('Add {folder}', { folder: entry.path }),
-          title: blockedByLimit ? t('Up to {count} extra folders.', { count: maxExtra }) : isPicked ? t('Remove') : t('Add folder'),
+          title: warning || (blockedByLimit ? t('Up to {count} extra folders.', { count: maxExtra }) : isPicked ? t('Remove') : t('Add folder')),
           onClick: () => toggleMulti(entry.path),
         }, isPicked ? h(CheckIcon) : h(PlusIcon)))
     }),
@@ -514,13 +623,15 @@ export function FolderMenu({
         h('button', {
           type: 'button',
           className: 'bt-folder-use',
-          disabled: currentBlockedByLimit,
+          disabled: currentBlocked,
+          title: currentProblem || undefined,
           onClick: () => toggleMulti(listing.path),
         }, currentIsPicked ? t('Remove this folder') : t('Add this folder')),
         h('button', { type: 'button', className: 'bt-folder-done', onClick: finishDone },
           totalSelected > 1 ? t('Done ({count})', { count: totalSelected }) : t('Done')))
-      : h('button', { type: 'button', className: 'bt-folder-use', onClick: () => commitSingle(listing.path) }, t('Use this folder'))) : null
+      : h('button', { type: 'button', className: 'bt-folder-use', disabled: currentBlocked, title: currentProblem || undefined, onClick: () => commitSingle(listing.path) }, t('Use this folder'))) : null
   const shownView = view === 'type' ? typeView : view === 'browse' && browseView ? browseView : listView
+  const shownProblem = problem || (view === 'type' ? typedProblem : view === 'browse' ? currentProblem : '')
 
   const committedExtras = committedSel.extraDirs
   const committedExtraCount = committedExtras.length
@@ -547,13 +658,14 @@ export function FolderMenu({
     h(Caret)),
     shownPlace ? createPortal(h('div', { ref: menu, className: `bt-menu bt-model-menu bt-folder-menu${shownPlace.bottom !== undefined ? ' bt-menu-up' : ''}`, role: 'menu', 'aria-label': team ? t('Team workspace') : t('Working folder'), style: shownPlace, 'data-leaving': leaving || undefined },
       shownView,
-      problem ? h('div', { className: 'bt-folder-error', role: 'alert' }, problem) : null), document.body) : null)
+      shownProblem ? h('div', { className: 'bt-folder-error', role: 'alert' }, shownProblem) : null), document.body) : null)
 }
 
 // Unified working-folder picker for a Bot or group: a single fixed-height control that
 // never pushes surrounding rows up or down, backed atomically by `{ workDir, extraDirs }`
 // with optimistic updates and serialized commits.
 export function WorkingFolders({
+  botId,
   workDir,
   extraDirs = [],
   group = false,
@@ -635,6 +747,7 @@ export function WorkingFolders({
 
   const menuProps = multiple
     ? {
+        botId,
         value: shown.workDir || undefined,
         extraDirs: shown.extraDirs,
         group,
@@ -646,6 +759,7 @@ export function WorkingFolders({
         onCommit: commit,
       }
     : {
+        botId,
         value: shown.workDir || undefined,
         group,
         multiple: false,
@@ -687,6 +801,8 @@ export const FOLDER_CSS = `
 .bt-folder-input{height:30px;margin:2px 4px;padding:0 8px;border:1px solid var(--bt-line-2);border-radius:8px;background:var(--bt-main);color:var(--bt-ink);font:inherit;font-size:13px;outline:none;box-sizing:border-box}
 .bt-folder-textarea{height:auto;min-height:84px;padding:6px 8px;resize:vertical;line-height:18px}
 .bt-folder-input:focus{border-color:var(--bt-accent)}
+.bt-folder-input[aria-invalid=true]{border-color:var(--bt-danger)}
+.bt-menu button[data-folder-problem] .bt-menu-label,.bt-menu .bt-folder-pick-toggle[data-folder-problem]{color:var(--bt-danger)}
 .bt-menu .bt-folder-use{justify-content:center;font-weight:500;color:var(--bt-accent)}
 .bt-menu .bt-folder-use:disabled{color:var(--bt-ink-3);cursor:default;background:none}
 .bt-menu .bt-folder-done{justify-content:center;color:var(--bt-ink-2);font-weight:500}

@@ -281,6 +281,7 @@ export function BotSettingsForm({ bot, roster, actions, run }) {
         }))) : null,
     h(Card, { title: t('Working folder') },
       h(WorkingFolders, {
+        botId: bot.id,
         workDir: bot.workDir,
         extraDirs: bot.extraDirs,
         multiple: bot.private !== true,

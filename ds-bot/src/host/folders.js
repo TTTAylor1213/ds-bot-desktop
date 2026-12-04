@@ -3,12 +3,13 @@
 // folder is fixed when it is made, so a change moves the conversation on to a fresh
 // part (parts.js).
 import { ownChatSessions } from './threads.js'
-import { mkdir, realpath, stat } from 'node:fs/promises'
+import { mkdir, opendir, realpath, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { unquote } from './text.js'
 
 const PICK_TIMEOUT_MS = 10 * 60_000
+const MAX_CHECK_PATHS = 256
 
 const foldPath = path => (process.platform === 'win32' ? path.toLowerCase() : path)
 export const within = (inner, outer) => {
@@ -76,15 +77,30 @@ export function install(rt) {
   // permissions or the team, so neither those folders nor one that holds them is allowed.
   // The workspace exception covers only a workspace lying inside the data root (the
   // plugin's default does): one that holds or is a data root does not open it up.
-  async function guarded(path) {
-    const team = await realTeam()
-    for (const root of dataRoots()) {
-      const data = await real(root)
-      if (within(data, path)) return true
-      if (within(path, data) && !(team !== undefined && within(path, team) && team !== data && within(team, data))) return true
+  async function folderGuard(workspace = false) {
+    const configured = workspace ? resolve(defaultTeamFolder()) : undefined
+    const [team, roots, fallback] = await Promise.all([
+      realTeam(),
+      Promise.all(dataRoots().map(real)),
+      configured === undefined ? undefined : realBeyond(configured),
+    ])
+    const own = configured !== undefined
+      ? join(await realBeyond(dirname(configured)), basename(configured))
+      : undefined
+    return {
+      team,
+      dataProblem(path) {
+        if (roots.some(data => foldPath(data) === foldPath(path))) return 'data-root'
+        if (roots.some(data => within(data, path))) return 'contains-data'
+        if (workspace && path === own && fallback === own) return undefined
+        if (roots.some(data => within(path, data)
+          && (workspace || !(team !== undefined && within(path, team) && team !== data && within(team, data))))) return 'inside-data'
+        return undefined
+      },
     }
-    return false
   }
+
+  const guarded = async path => (await folderGuard()).dataProblem(path) !== undefined
 
   // A file a Bot names to read into the team, such as a photo, may not come from DSH's or
   // the team's data; the team workspace, which can lie in it, is the exception, for the
@@ -98,55 +114,80 @@ export function install(rt) {
     return false
   }
 
-  // Saved as the real path, which is what a Session's cwd shows. Undefined means the
-  // team workspace.
-  async function cleanWorkDir(input) {
-    const text = unquote(input)
-    if (text === '') return undefined
+  // A team's workspace may be created on save. Ordinary working folders must exist.
+  async function workFolderProblem(text, { workspace = false, allowMissing = workspace, checkPrivate = true, botId, memo, guard } = {}) {
     const expanded = expandHome(text)
-    if (!isAbsolute(expanded)) throw new Error(`Give the full path of the folder, not ${text}`)
+    if (!isAbsolute(expanded)) return { reason: 'not-absolute' }
     let path
     try {
       path = await realpath(expanded)
-    } catch {
-      throw new Error(`There is no folder at ${text}`)
+    } catch (error) {
+      if (!allowMissing || error?.code !== 'ENOENT') {
+        return { reason: error?.code === 'ENOTDIR' ? 'not-folder' : 'missing' }
+      }
+      path = await realBeyond(resolve(expanded))
     }
-    if (!(await isFolder(path))) throw new Error(`${text} is a file, not a folder`)
-    return workFolder(path)
+    guard ??= await folderGuard(workspace)
+    const data = guard.dataProblem(path)
+    if (data !== undefined) return { path, reason: data }
+    try {
+      if (!(await stat(path)).isDirectory()) return { reason: 'not-folder' }
+    } catch (error) {
+      if (!allowMissing || error?.code !== 'ENOENT') {
+        return { reason: error?.code === 'ENOTDIR' ? 'not-folder' : 'missing' }
+      }
+    }
+    if (checkPrivate && (path !== guard.team || botId !== undefined)) {
+      const bot = botId === undefined ? undefined : rt.botOf(botId)
+      if (bot?.private === true) {
+        try {
+          await rt.checkPrivacyChange(bot, { moving: true, workDir: path === guard.team ? undefined : path })
+        } catch {
+          return { reason: 'private-clash' }
+        }
+      } else {
+        const clash = await rt.privateClash?.(path, { except: botId, memo })
+        if (clash) return { clash, reason: 'private-clash' }
+      }
+    }
+    return { path, team: guard.team, reason: 'ok' }
   }
 
-  // A folder, as a real path, as a working folder: undefined for the team workspace.
-  async function workFolder(path) {
-    if (await guarded(path)) throw new Error(`${path} holds DeepSeek Harness data, so Bots cannot work there`)
-    return path === await realTeam() ? undefined : path
+  function requireFolder(text, { path, reason, clash }, workspace = false) {
+    if (reason === 'ok') return path
+    if (reason === 'not-absolute') throw new Error(`Give the full path of the folder, not ${text}`)
+    if (reason === 'missing') throw new Error(`There is no folder at ${text}`)
+    if (reason === 'not-folder') throw new Error(`${text} is a file, not a folder`)
+    if (reason === 'private-clash') {
+      if (workspace && clash) throw new Error(`${text} is in or around the folder of ${clash.name}, a private Bot, so it cannot be the team workspace`)
+      throw new Error(`${text} overlaps a folder reserved for a private Bot. Choose another folder.`)
+    }
+    if (workspace) throw new Error(`${text} holds DeepSeek Harness data, so it cannot be the team workspace`)
+    throw new Error(`${path} holds DeepSeek Harness data, so Bots cannot work there`)
   }
 
-  // The user moves the team workspace. Bots and groups without a folder of their own move on
-  // to a fresh part there at their next turn, as for any other change of folder; the old
-  // folder and its files stay as they are.
+  // Saved as the real path. Privacy checks on writes run with the target Bot or
+  // group's state just before commit, including when that state changes mid-save.
+  async function cleanWorkDir(input) {
+    const text = unquote(input)
+    return text === '' ? undefined : workFolder(text)
+  }
+
+  async function workFolder(text, options) {
+    const result = await workFolderProblem(text, { checkPrivate: false, ...options })
+    const path = requireFolder(text, result)
+    return path === result.team ? undefined : path
+  }
+
+  // Bots without their own folder move at their next turn. The old files stay put.
   async function setTeamWorkspace(input) {
     const text = unquote(input)
-    const expanded = expandHome(text)
-    if (text === '' || !isAbsolute(expanded)) throw new Error(`Give the full path of the folder, not ${text}`)
-    // The plugin's own default lies in DSH's data, and going back to it stays possible: that
-    // folder itself, not where a link put in its place leads.
-    const fallback = resolve(defaultTeamFolder())
-    const own = join(await realBeyond(dirname(fallback)), basename(fallback))
-    const holdsData = async (path) => {
-      const roots = await Promise.all(dataRoots().map(real))
-      if (roots.some(data => within(data, path))) return true
-      if (path === own && await realBeyond(fallback) === own) return false
-      return roots.some(data => within(path, data))
-    }
-    // A folder to be made counts where it would be made: a link above it can lead into the data.
-    if (await holdsData(await realBeyond(resolve(expanded)))) throw new Error(`${text} holds DeepSeek Harness data, so it cannot be the team workspace`)
-    await mkdir(expanded, { recursive: true })
-    const path = await realpath(expanded)
-    if (!(await isFolder(path))) throw new Error(`${text} is a file, not a folder`)
-    if (await holdsData(path)) throw new Error(`${text} holds DeepSeek Harness data, so it cannot be the team workspace`)
-    if (path === await realTeam()) return path
-    const clash = await rt.privateClash(path)
-    if (clash) throw new Error(`${text} is in or around the folder of ${clash.name}, a private Bot, so it cannot be the team workspace`)
+    const options = { workspace: true }
+    requireFolder(text, await workFolderProblem(text, options), true)
+    await mkdir(expandHome(text), { recursive: true })
+    const result = await workFolderProblem(text, { ...options, allowMissing: false })
+    const path = requireFolder(text, result, true)
+    if (path === result.team) return path
     const workspace = await ctx.workspaceRegistry.resolveByPath(path) ?? await ctx.workspaceRegistry.create(path, 'DS Bot')
     state.workspaceId = workspace.id
     await rt.save()
@@ -249,6 +290,26 @@ export function install(rt) {
     }
   }
 
+  async function childSuggestion(path, options, signal) {
+    const dir = await opendir(path).catch(() => undefined)
+    if (dir === undefined) return null
+    try {
+      let remaining = 64
+      for await (const entry of dir) {
+        signal?.throwIfAborted()
+        if (remaining-- === 0) break
+        if (!entry.isDirectory() || entry.name.startsWith('.')) continue
+        const child = join(path, entry.name)
+        if (unquote(child) !== child) continue
+        const result = await workFolderProblem(child, options)
+        if (result.reason === 'ok' && within(result.path, path)) return child
+      }
+    } catch (error) {
+      if (signal?.aborted) throw error
+    }
+    return null
+  }
+
   async function folderEndpoint(endpoint, body, signal) {
     switch (endpoint) {
       case 'folders': {
@@ -284,10 +345,34 @@ export function install(rt) {
         const listing = await browse.list(typeof body.path === 'string' && body.path !== '' ? body.path : undefined, signal)
         return { path: listing.path, home: listing.home, crumbs: listing.crumbs, entries: listing.entries, truncated: listing.truncated }
       }
+      case 'folder-check': {
+        const paths = body.paths ?? [body.workDir, ...(Array.isArray(body.extraDirs) ? body.extraDirs : [])].filter(path => path !== undefined)
+        if (!Array.isArray(paths) || paths.length > MAX_CHECK_PATHS || paths.some(path => typeof path !== 'string')) {
+          throw new Error('Invalid folder paths')
+        }
+        const workspace = body.workspace === true
+        const botId = !workspace && typeof body.botId === 'string' ? body.botId : undefined
+        const guard = await folderGuard(workspace)
+        const options = { workspace, botId, guard, memo: new Map() }
+        const results = []
+        for (const path of paths) {
+          signal?.throwIfAborted()
+          const result = await workFolderProblem(unquote(path), options)
+          results.push({
+            path,
+            ok: result.reason === 'ok',
+            reason: result.reason,
+            ...(result.reason === 'contains-data' && body.suggest === true
+              ? { suggestion: await childSuggestion(result.path, options, signal) }
+              : {}),
+          })
+        }
+        return { team: teamFolder() ?? resolve(defaultTeamFolder()), results }
+      }
       default:
         throw new Error(`Unknown endpoint ${endpoint}`)
     }
   }
 
-  Object.assign(rt, { teamFolder, defaultTeamFolder, workDirOf, sessionFolder, isFolder, real, realBeyond, folderAt, cleanWorkDir, workFolder, guarded, inData, setTeamWorkspace, approveFolder, folderEndpoint })
+  Object.assign(rt, { teamFolder, defaultTeamFolder, workDirOf, sessionFolder, isFolder, real, realBeyond, folderAt, cleanWorkDir, workFolder, workFolderProblem, guarded, inData, setTeamWorkspace, approveFolder, folderEndpoint })
 }
