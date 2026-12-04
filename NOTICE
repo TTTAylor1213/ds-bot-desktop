@@ -7,6 +7,10 @@ This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Third-party code in this repository
 ==============================================================================
 
+The Windows source Host uses smol-toml (BSD 3-Clause,
+https://github.com/squirrelchat/smol-toml, Copyright (c) Squirrel Chat et al.)
+to read Codex gateway settings.
+
 Android document previews use these MIT-licensed dependencies:
   - fflate — https://github.com/101arrowz/fflate, Copyright (c) 2026 Arjun Barrett
   - htmlparser2 — https://github.com/fb55/htmlparser2, Copyright 2010, 2011 Chris Winberry

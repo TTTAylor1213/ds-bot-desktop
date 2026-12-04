@@ -75,7 +75,7 @@ function Ensure-MediumIntegrity {
     }
 }
 
-$envNames = @('DS_BOT_HOME', 'DS_BOT_WORKSPACE', 'DS_BOT_SHELL_DATA', 'ELECTRON_RUN_AS_NODE')
+$envNames = @('DS_BOT_HOME', 'DS_BOT_WORKSPACE', 'DS_BOT_SHELL_DATA', 'CODEX_HOME', 'DSH_AGENTS_HOME', 'ELECTRON_RUN_AS_NODE')
 $savedEnv = @{}
 foreach ($name in $envNames) { $savedEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
 try {
@@ -122,6 +122,8 @@ try {
     $env:DS_BOT_HOME = Join-Path $DataRoot 'data'
     $env:DS_BOT_WORKSPACE = Join-Path $DataRoot 'workspace'
     $env:DS_BOT_SHELL_DATA = Join-Path $DataRoot 'shell'
+    $env:CODEX_HOME = Join-Path $DataRoot 'codex'
+    $env:DSH_AGENTS_HOME = Join-Path $DataRoot 'agents'
     Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
     foreach ($path in @($env:DS_BOT_HOME, $env:DS_BOT_WORKSPACE, $env:DS_BOT_SHELL_DATA)) {
         [void][IO.Directory]::CreateDirectory($path)

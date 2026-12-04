@@ -9,6 +9,7 @@ import { loadLayeredEnv, reportSkippedBundles } from '@deepseek-ai/dsh-app-boot'
 import { runProfile } from '@deepseek-ai/dsh/profile-boot'
 import { installSocketTosGuard } from 'ds-bot/socket-tos-guard'
 import { writeAppPatch } from './app-patch.mjs'
+import { inheritCodexGateway } from './codex-gateway.mjs'
 import { CHECK_PROFILE, INSTALL_ANCHOR, loadAppProfile, loadCheckProfile, PROFILE } from './profile.mjs'
 import { reconcileGoal } from './goal-patch.mjs'
 import { reconcileOfficeRuntime } from './office-patch.mjs'
@@ -27,6 +28,17 @@ const send = (message) => new Promise((resolve, reject) => {
 async function main() {
   const pnpm = process.argv[2]
   const check = process.env.DS_BOT_CHECK || undefined
+  if (check === undefined && process.platform === 'win32' && process.env.DS_BOT_HOME && process.env.CODEX_HOME) {
+    delete process.env.DS_BOT_CODEX_GATEWAY_ACTIVE
+    try {
+      if (inheritCodexGateway(process.env.CODEX_HOME)) {
+        process.env.DS_BOT_CODEX_GATEWAY_ACTIVE = '1'
+        console.info('DS Bot: inherited the active Codex API gateway')
+      }
+    } catch {
+      console.warn('DS Bot: could not read or update the isolated Codex gateway configuration')
+    }
+  }
   const profile = check === undefined ? loadAppProfile() : loadCheckProfile()
   reportSkippedBundles('dsh', profile)
   // The Office payload is the app's own, for the team profile; the first-run check reads

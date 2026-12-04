@@ -6,23 +6,27 @@
 
 在 Windows x64 上使用 PowerShell、Git、Node.js 22.19 或更新版本及 npm。本机验证环境使用 Windows 10（19045）、PowerShell 7、Node.js 24.14.1、npm 11.11.0。官方脚本根据锁文件安装依赖和 Electron，无需全局安装 Electron。基线使用 Electron 44.7.0 和内置 DSH 0.2.2-rc.5。
 
-在仓库根目录执行以下命令。每次开新 PowerShell 后重新设置 `CODEX_HOME`，确保原生 Codex 调用的配置和会话也留在开发目录。
+首次在仓库根目录运行 `.\scripts\install-dev-shortcut.ps1`，生成 **DS Bot (Dev)** 桌面快捷方式。它始终启动这个检出，每次都按官方流程准备依赖并构建当前源码。快捷方式的启动输出保存在 `.ds-bot-local/launcher-<进程号>.log`。
+
+调试时可以在 PowerShell 直接运行：
 
 ```powershell
-$env:CODEX_HOME = Join-Path $PWD '.ds-bot-local/codex'
-$env:DSH_AGENTS_HOME = Join-Path $PWD '.ds-bot-local/agents'
 .\start.ps1
 ```
 
-只安装依赖和构建插件时用 `.\start.ps1 -PrepareOnly`。如有执行策略限制，在设置环境变量后用 `pwsh -NoProfile -ExecutionPolicy Bypass -File .\start.ps1`。Electron 下载排障见[上游 Desktop 开发说明](app/README.md#run)。重启前从 DS Bot 托盘菜单退出应用，关闭窗口可能只会隐藏应用。
+只安装依赖和构建插件时用 `.\start.ps1 -PrepareOnly`。如有执行策略限制，用 `pwsh -NoProfile -ExecutionPolicy Bypass -File .\start.ps1`。Electron 下载排障见[上游 Desktop 开发说明](app/README.md#run)。重启前从 DS Bot 托盘菜单退出应用，关闭窗口可能只会隐藏应用。
 
 ## 本地数据与登录
 
-`.ds-bot-local/` 已由上游忽略。DSH Host、模型设置和聊天位于 `data/`，Bot 文件位于 `workspace/`，Electron 窗口和浏览器数据位于 `shell/`，原生 Codex 数据位于 `codex/`。使用 `-DataRoot` 时将 `CODEX_HOME` 同步指到所选独立根目录下的 `codex/`。备份时将这几个目录作为本地数据保管。
+`.ds-bot-local/` 已由上游忽略。DSH Host、模型设置和聊天位于 `data/`，Bot 文件位于 `workspace/`，Electron 窗口和浏览器数据位于 `shell/`，原生 Codex 数据位于 `codex/`。启动脚本自动在所选数据根下设置 `CODEX_HOME` 和 `DSH_AGENTS_HOME`。备份时将这几个目录作为本地数据保管。
 
 - 模型服务商在「设置 → 模型 → 服务商」配置。用独立的 Desktop 登录、API key 或自定义 API，凭据通过应用保存。
-- 原生 Codex 需要已安装且可从 `PATH` 找到的 Codex CLI。用上面的 `CODEX_HOME` 在 PowerShell 执行 `codex login`，再回到「设置 → 模型 → 本地 Agent」刷新。可在开发 Bot 的执行选项中选择 Codex CLI。
+- 原生 Codex 需要已安装且可从 `PATH` 找到的 Codex CLI。在开发 Bot 的执行选项中选择 Codex CLI。
 - 开发版日志在 `.ds-bot-local/shell/logs/`。
+
+Windows 源码版启动时，内置 Host 从用户的 `%USERPROFILE%\.codex\config.toml` 读取当前 API 路由、默认模型及推理设置。Codex++ 或 CC Switch 切换并写入该配置后，退出并重开 DS Bot 采用新路由。Bot 选「CLI 默认」时使用继承的默认模型。使用本机网关时，保持对应网关程序运行。
+
+自动继承适用于当前生效的 Responses API 网关。生成的 `codex/config.toml` 可能包含网关 API 凭据，按本地凭据保管。手写的独立 `codex/config.toml` 优先，移除生成文件首行的管理注释即可改为手动管理。ChatGPT 登录和已有会话留在各自目录。
 
 ## 复用已有 DSH 配置
 

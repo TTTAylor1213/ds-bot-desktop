@@ -118,6 +118,8 @@ const spawnEngine = (kind, route, spec) => (kind === 'acp' ? new AcpEngine(route
 
 export function install(rt, { probeSignIn: checkSignIn = probeSignIn, probeVersion: checkVersion = probeVersion, now = Date.now } = {}) {
   const { ctx, state } = rt
+  // Codex's account status still says signed out when its API provider handles authentication.
+  const gatewayRoute = process.env.DS_BOT_CODEX_GATEWAY_ACTIVE === '1' ? 'local-codex-cli' : undefined
   const ownOf = (object, key) => (typeof rt.own === 'function'
     ? rt.own(object, key)
     : (object != null && Object.hasOwn(object, key) ? object[key] : undefined))
@@ -178,7 +180,7 @@ export function install(rt, { probeSignIn: checkSignIn = probeSignIn, probeVersi
         found.delete(route)
         clearEngineProfileProbes(route)
       } else {
-        found.set(route, { route, name: spec.name, path, version: undefined, signIn: signInFor(spec, path) })
+        found.set(route, { route, name: spec.name, path, version: undefined, signIn: route === gatewayRoute ? undefined : signInFor(spec, path) })
       }
     }
     applyRoutes()
@@ -281,7 +283,7 @@ export function install(rt, { probeSignIn: checkSignIn = probeSignIn, probeVersi
   async function probeSignIns({ force = false } = {}) {
     await Promise.all([
       ...[...found.values()].map(async (entry) => {
-        const check = signedInFor(ENGINES[entry.route], entry.path)
+        const check = entry.route === gatewayRoute ? undefined : signedInFor(ENGINES[entry.route], entry.path)
         if (check === undefined) {
           entry.signedIn = null
           return
