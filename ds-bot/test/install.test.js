@@ -141,6 +141,7 @@ test('apply registers listeners and effects in a fixed order', (t) => {
     'effect ds-bot: memory recovery',
     'effect ds-bot: memory section',
     'prompt bot-memory 10320',
+    'on system-prompt/assemble',
     'on agent/pre-step',
     'on agent/status',
     'on agent/disposed',

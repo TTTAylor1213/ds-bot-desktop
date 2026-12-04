@@ -139,7 +139,7 @@ function parseTidy(text) {
 
 export function installTidy(rt, memory) {
   const { ctx, config, state } = rt
-  const { TEAM, ownScope, groupScope, keeperOf, scopeKey, dirOf, today, queued, recoverPending, writable, settled, loadScope, loadScopeAsync, searchEntries, searchEntriesAsync, publish, writeStep, removeStep, appendStep, truncateStep, writeText, botShot, languageNow, allEntries, entryProblem, changedSince, changedSinceAsync, noteWindow, windowUsable, USER, readdGuarded } = memory
+  const { TEAM, ownScope, groupScope, projectScope, keeperOf, projectKeeper, scopeKey, dirOf, today, queued, recoverPending, writable, settled, loadScope, loadScopeAsync, searchEntries, searchEntriesAsync, publish, writeStep, removeStep, appendStep, truncateStep, writeText, botShot, languageNow, allEntries, entryProblem, changedSince, changedSinceAsync, noteWindow, windowUsable, USER, readdGuarded } = memory
   const readScope = loadScopeAsync ?? (async scope => loadScope(scope))
   const readSearchEntries = searchEntriesAsync ?? (async scope => searchEntries(scope))
   const hasChangedSince = changedSinceAsync ?? (async (key, time) => changedSince(key, time))
@@ -181,8 +181,12 @@ export function installTidy(rt, memory) {
       const keeper = keeperOf(room)
       return keeper === undefined ? [] : [{ scope: groupScope(room.id), keeper, who: `one group chat, "${inlineUntrusted(room.name)}"` }]
     })
+    const projects = (state.projects ?? []).flatMap(project => {
+      const keeper = projectKeeper(project.id)
+      return keeper === undefined ? [] : [{ scope: projectScope(project.id), keeper, who: `one project, "${inlineUntrusted(project.name)}"` }]
+    })
     const main = Object.values(state.bots).find(bot => rt.isMain(bot.id))
-    return [...bots, ...rooms, ...(main === undefined ? [] : [{ scope: TEAM, keeper: main, who: 'the notes a team of Bots shares' }])]
+    return [...bots, ...rooms, ...projects, ...(main === undefined ? [] : [{ scope: TEAM, keeper: main, who: 'the notes a team of Bots shares' }])]
   }
   const scopeEntries = (job, files) => allEntries(job.scope.kind === 'team' ? files.slice(1) : files)
   const offeredOf = (job, files) => scopeEntries(job, files).filter(entry => !isPinned(entry))
@@ -209,9 +213,7 @@ export function installTidy(rt, memory) {
       const max = Math.max(1, Math.floor((selected.length + ended.length) / SHARE_MAX))
       const tidyCacheKey = job.scope.kind === 'group'
         ? `mem-tidy:group:${job.scope.roomId}`
-        : job.scope.kind === 'team'
-          ? 'mem-tidy:team'
-          : `mem-tidy:${job.keeper.id}`
+        : job.scope.kind === 'bot' ? `mem-tidy:${job.keeper.id}` : `mem-tidy:${key}`
       const reply = await botShot(job.keeper, tidySystem({ who: job.who, max }), tidyRequest({ entries: selected, pinned: selectPinnedContext(pinned), omitted, language: languageNow() }), { sessionId: job.scope.kind === 'bot' ? rt.chatOf(job.keeper.id) : job.scope.kind === 'group' ? job.scope.roomId : rt.chatOf(job.keeper.id), kind: 'memory', cacheKey: tidyCacheKey })
       const parsed = parseTidy(reply)
       if (parsed === undefined) rt.warn('ds-bot: the memory tidy of %s got no list of changes from the model', key)

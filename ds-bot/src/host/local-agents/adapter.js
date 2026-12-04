@@ -635,7 +635,8 @@ export class LocalAgentAdapter extends LlmAdapter {
       turnConfirmed: true,
       handedRolledBack: false,
       idle: undefined,
-      cwd: record?.cwd,
+      // Resolve Codex's cwd again on cold resume. Older records can contain the team workspace.
+      cwd: spec.kind === 'codex' ? undefined : record?.cwd,
       model: options.model,
       preset: effectivePreset,
       forkFrom: record?.forkFrom === true,

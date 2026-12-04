@@ -161,7 +161,7 @@ const HIDDEN_SECTIONS = new Set([...HIDDEN_TOOLS.map(name => `tool:${name}`), 't
 // `bot-identity`. Shadowing it on each Bot Session's scope suppresses it in both `assemble()`
 // and `refreshContext()`; `team:identity` covers older DSH builds (#2795).
 const HIDDEN_CONTEXTS = new Set(['subagent:identity', 'team:identity'])
-const LOCAL_CLI_SECTIONS = new Set(['bot-team-rules', 'bot-identity', 'bot-memory', 'feature-packs'])
+const LOCAL_CLI_SECTIONS = new Set(['bot-team-rules', 'bot-identity', 'bot-memory', 'ds-bot-project-memory', 'feature-packs'])
 const GOAL_REFUSAL = 'Bot chats do not run /goal. To give a group a goal, use Set a goal in its + menu.'
 const SCHEDULE_TARGET_TOOLS = ['schedule_create', 'schedule_edit']
 const TASK_HIDDEN_GLOBAL_TOOLS = ['browser_handoff', ...SCHEDULE_TARGET_TOOLS]

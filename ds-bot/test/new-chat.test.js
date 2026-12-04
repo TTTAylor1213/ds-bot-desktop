@@ -81,6 +81,31 @@ const enter = (extra = {}) => ({
 })
 const tick = () => new Promise(resolve => setImmediate(resolve))
 
+test('a new Bot in a project group stays reusable while the group inherits the project', async () => {
+  const worker = { id: 'worker', name: 'Worker' }
+  const newBot = { id: 'new-bot', name: 'New Bot' }
+  const roster = { bots: [worker], byId: { worker }, agents: [], projects: [{ id: 'project', name: 'Workbench' }] }
+  let made
+  const actions = {
+    createRoom: async (members, location) => { made = { members, ...location }; return { id: 'room' } },
+    closeOverlay() {},
+    openSession() {},
+  }
+  const view = mount({ mode: 'group', projectId: 'project', roster, actions })
+  all(view.render(), node => node.type === 'input')[0].props.onChange({ target: { value: newBot.name } })
+  options(view.render())[0].props.onClick()
+  const [form] = view.render().props.children
+  assert.equal(form.props.start.sectionId, null)
+  form.props.onCreated(newBot)
+  roster.bots.push(newBot)
+  roster.byId[newBot.id] = newBot
+  options(view.render()).find(node => text(node).includes('Worker')).props.onClick()
+  await tick()
+  all(view.render(), node => node.type === 'button' && text(node) === 'Create group chat')[0].props.onClick()
+  await tick()
+  assert.deepEqual(JSON.parse(JSON.stringify(made)), { members: ['new-bot', 'worker'], admin: 'new-bot', projectId: 'project', greet: true })
+})
+
 // A group pane picks its admin, then the member the typed message goes to. Every
 // step awaits: each click runs through the pane's async busy guard before the next
 // render reads the new state.

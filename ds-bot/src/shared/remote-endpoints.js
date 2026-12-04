@@ -58,6 +58,8 @@ export const TEAM_ENDPOINTS = new Set([
 export const COMPUTER_ONLY_ENDPOINTS = new Set([
   // Opens the native folder chooser on the computer.
   'folder-pick',
+  // Project settings bind groups to working folders on this computer.
+  'project-open', 'project-update', 'project-remove', 'duplicate-room',
   // Opens the computer's external browser for the ChatGPT sign-in flow.
   'chatgpt-sign-in',
   // The desktop window's side of the Bot browser bridge: a remote client must not

@@ -57,23 +57,27 @@ export const summaryRequest = ({ name, own, team, language }) => [
   `Write the summary in ${language}, speaking to the user as "you" about what ${name} knows. Use two to five sections. Each section is a line starting with "## " and a short heading, then one short paragraph of plain sentences: no lists, no bold, no tables. Start with an overview of one sentence that says what kinds of things are saved, and leave the facts to the sections after it: never say the same fact twice. Group related entries; facts from the team memory go in their own section that says the whole team shares them. Write only what the entries say: no guesses, no advice, no sources or dates, nothing before the first heading or after the last paragraph.`,
 ].join('\n')
 
-export const groupSummaryRequest = ({ name, lines, language }) => [
-  `Here is everything the group chat "${name}" remembers: the memory its members share in that group. Each line is one entry; [[name]] is a topic.`,
+export const groupSummaryRequest = ({ name, lines, language, project = false }) => [
+  project
+    ? `Here is the shared memory of the project "${name}". Each line is one entry; [[name]] is a topic.`
+    : `Here is everything the group chat "${name}" remembers: the memory its members share in that group. Each line is one entry; [[name]] is a topic.`,
   '',
-  '## Group memory',
+  project ? '## Project memory' : '## Group memory',
   ...(lines.length > 0 ? lines : ['(nothing)']),
   '',
-  `Write the summary in ${language}, speaking to the user as "you" about what the group chat "${name}" knows. Use two to five sections. Each section is a line starting with "## " and a short heading, then one short paragraph of plain sentences: no lists, no bold, no tables. Start with an overview of one sentence that says what kinds of things are saved, and leave the facts to the sections after it: never say the same fact twice. Group related entries. Write only what the entries say: no guesses, no advice, no sources or dates, nothing before the first heading or after the last paragraph.`,
+  `Write the summary in ${language}, speaking to the user as "you" about what the ${project ? 'project' : 'group chat'} "${name}" knows. Use two to five sections. Each section is a line starting with "## " and a short heading, then one short paragraph of plain sentences: no lists, no bold, no tables. Start with an overview of one sentence that says what kinds of things are saved, and leave the facts to the sections after it: never say the same fact twice. Group related entries. Write only what the entries say: no guesses, no advice, no sources or dates, nothing before the first heading or after the last paragraph.`,
 ].join('\n')
 
-export const askSystem = group => [
-  group
+export const askSystem = (group, project = false) => [
+  project
+    ? 'You manage the shared memory of one project. The user is talking to you in the memory panel. Answer from the numbered entries, or change them as the user asks.'
+    : group
     ? 'You keep the memory of one group chat in DS Bot, an app where a team of AI Bots works for the user; its members share this memory in that group. The user is talking to you in the memory panel. You see every saved entry, numbered. Answer the user from the entries only, or change them as the user asks.'
     : 'You keep the memory of one Bot in DS Bot, an app where a team of AI Bots works for the user. The user is talking to you in the memory panel. You see every saved entry, numbered. Answer the user from the entries only, or change them as the user asks.',
   'Reply with one JSON object and nothing else: {"reply": "…", "changes": […]}',
   '- reply: one to three short sentences to the user. Say what you changed, or answer the question; when the entries do not say, say so. The user does not see the entry numbers, so never mention them.',
   '- changes: empty unless the user asks to add, correct, or remove something. Each change is one of',
-  group ? '  {"op": "add", "text": "…"}  a new entry' : '  {"op": "add", "text": "…", "team": false}  a new entry; team true only when the user wants every Bot to know it',
+  group || project ? '  {"op": "add", "text": "…"}  a new entry' : '  {"op": "add", "text": "…", "team": false}  a new entry; team true only when the user wants every Bot to know it',
   '  {"op": "edit", "entry": 3, "text": "…"}  replaces entry 3',
   '  {"op": "remove", "entry": 3}  removes entry 3',
   `- An entry is one short, self-contained fact of at most ${MEMORY_LIMITS.entry} characters that says whom it is about: "The user writes code in Vim", not "Writes code in Vim". Never save keys or passwords.`,
@@ -81,7 +85,7 @@ export const askSystem = group => [
 
 // A group's review keeps what the work there needs, its project's own rules included,
 // which a Bot's review leaves out: only the members read it, and only there.
-export const reviewSystem = ({ teamWrites = false, group = false, routes = false, rooms = [] } = {}) => [
+export const reviewSystem = ({ teamWrites = false, group = false, routes = false, rooms = [], project = false } = {}) => [
   group
     ? 'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user. The members read it in their later conversations in this group, which will not have these messages; no Bot reads it anywhere else. After each turn you read the new messages and decide what the group should still know. Most turns hold nothing worth keeping.'
     : 'You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user. After each turn of a conversation you read the new messages and decide what the Bot should still know in its later conversations, which will not have these messages. Most turns hold nothing worth keeping.',
@@ -90,7 +94,9 @@ export const reviewSystem = ({ teamWrites = false, group = false, routes = false
   'Keep, as a new entry:',
   ...(group
     ? [
-        '- a rule, a constraint, a decision, or a correction from the user that holds for later work in this group, rules that hold only in its project included, such as its stack, its folders, its naming, its branches, or how work is reviewed and shipped.',
+        project
+          ? '- Route user-confirmed project background, technical constraints, decisions and key verified milestones useful in other groups to project memory. Keep facts specific to this group in group memory. Do not duplicate an entry across the two scopes.'
+          : '- a rule, a constraint, a decision, or a correction from the user that holds for later work in this group, rules that hold only in its project included, such as its stack, its folders, its naming, its branches, or how work is reviewed and shipped.',
         '- a fact later rounds need that is still true once the current task is done: the group\'s standing goal, a deadline still ahead, or a division of work the user sets for later tasks ("from now on, X does Y"). Keep it the turn the user says it, even in passing.',
         '- a preference the user states or shows about how the group works: style, tone, format, length, tools.',
       ]
@@ -110,6 +116,10 @@ export const reviewSystem = ({ teamWrites = false, group = false, routes = false
   `Change an entry with edit when the user says it changed or is no longer true, and remove one that the messages show was wrong or was only for one task${group ? ', or a goal or plan the messages show is reached or over' : ''}. Never add an entry that contradicts another.`,
   'Each change is one of',
   '  {"op": "add", "text": "…"}',
+  ...(project ? [
+    '  {"op": "add", "text": "…", "project": true, "evidence": 123}  stores a durable fact explicitly confirmed by the user for the current project.',
+    'For each project add, edit or remove, include the evidence number from a fresh "User [#123]" line that explicitly confirms the fact or correction. An AI proposal, prediction or test claim is never confirmation. A user message without a number is outside the current project evidence.',
+  ] : []),
   ...(teamWrites ? [
     '  {"op": "add", "text": "…", "team": true}  for what other Bots may need; any Bot can find it with bot_recall. Prefer the narrowest place that fits',
     ...(routes ? ['  {"op": "add", "text": "…", "for": "Bot name"}  for what one other Bot needs: it goes in that Bot\'s memory'] : []),
@@ -137,10 +147,11 @@ export function writtenIn(texts, fallback) {
 // `who` says whose memory it is, and `tag` marks its entries: own or group.
 // Keep the stable memory entries ahead of the volatile character counts so
 // tail appends/edits do not invalidate the prompt cache prefix for earlier entries.
-export const reviewRequest = ({ who, tag = 'own', numbered, left = 0, sizes, where, earlier, fresh, more, language }) => [
+export const reviewRequest = ({ who, tag = 'own', numbered, left = 0, sizes, where, earlier, fresh, more, language, project = false }) => [
   who,
   '',
-  tag === 'group' ? 'Its memory now (group: shared by the members of this group; team: shared by every Bot):' : 'Its memory now (own: this Bot\'s; team: shared by every Bot):',
+  project ? 'Its memory now (group: this group only; project: all groups in this project; team: shared by every Bot):'
+    : tag === 'group' ? 'Its memory now (group: shared by the members of this group; team: shared by every Bot):' : 'Its memory now (own: this Bot\'s; team: shared by every Bot):',
   ...(numbered.length > 0 ? numbered.map((item, index) => `[${index + 1}] (${item.scope}${item.file.topic ? ` · ${item.file.topic}` : ''}${item.meta?.pinned ? ' · pinned' : ''}) ${item.text}`) : ['(none yet)']),
   ...(left > 0 ? [`(${left} older topic entries are not shown.)`] : []),
   '',
@@ -152,8 +163,8 @@ export const reviewRequest = ({ who, tag = 'own', numbered, left = 0, sizes, whe
   `Write every new or changed entry in ${language}.`,
 ].join('\n')
 
-export const askRequest = ({ name, group = false, numbered, left = 0, language, text }) => [
-  group ? `Entries of the group chat "${name}" (group: shared by its members):` : `Entries of ${name} (yours: ${name}'s own; team: shared by every Bot):`,
+export const askRequest = ({ name, group = false, project = false, numbered, left = 0, language, text }) => [
+  project ? `Shared entries of the project "${name}":` : group ? `Entries of the group chat "${name}" (group: shared by its members):` : `Entries of ${name} (yours: ${name}'s own; team: shared by every Bot):`,
   ...(numbered.length > 0 ? numbered.map((item, index) => `[${index + 1}] (${item.scope}${item.file.topic ? ` · ${item.file.topic}` : ''}) ${item.text}`) : ['(none yet)']),
   ...(left > 0 ? [`(${left} older topic entries are not shown.)`] : []),
   '',

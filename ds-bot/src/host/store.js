@@ -761,6 +761,14 @@ export function install(rt) {
           ...(SECTION_COLORS.includes(sec.color) ? { color: sec.color } : {}),
         }))
     }
+    state.projects = Array.isArray(state.projects) ? state.projects.filter(project => project?.id && project.name && project.workDir) : []
+    const projectIds = new Set(state.projects.map(project => project.id))
+    for (const room of Object.values(state.rooms)) {
+      if (room.projectId !== undefined && !projectIds.has(room.projectId)) {
+        delete room.projectId
+        delete room.projectStartSeq
+      }
+    }
     const sectionIds = new Set(state.sections.map(sec => sec.id))
     for (const entry of [...Object.values(state.bots), ...Object.values(state.rooms), ...Object.values(state.agents)]) {
       if (entry.sectionId !== undefined && (typeof entry.sectionId !== 'string' || !sectionIds.has(entry.sectionId) || entry.id === state.mainBotIds[0])) {

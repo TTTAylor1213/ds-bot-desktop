@@ -425,6 +425,7 @@ export function install(rt) {
     agents: Object.values(state.agents),
     // Sidebar sections that group Bots, group chats and the DSH Agent by workflow.
     sections: state.sections ?? [],
+    projects: state.projects ?? [],
     // Key names and who may use them; values never leave the host.
     secrets: rt.secretsView(),
     // How the secrets file is stored and whether this process can read it now.
@@ -779,6 +780,9 @@ export function install(rt) {
     const meta = metaOrRemote && typeof metaOrRemote === 'object' ? metaOrRemote : undefined
     try {
       const body = payload ?? {}
+      if (remote && body.projectId !== undefined && (endpoint === 'create-room' || endpoint === 'update-room')) {
+        return fail('This action is available in the window on the computer', 'bot/refused')
+      }
       const requests = {}
       if (endpoint === 'set-prefs') {
         for (const key of Object.keys(modelRequests)) if (body[key] !== undefined) requests[key] = ++modelRequests[key]
@@ -1070,7 +1074,7 @@ export function install(rt) {
           return ok(view())
         case 'create-room': {
           await rt.load()
-          const room = await rt.createRoom({ members: Array.isArray(body.members) ? body.members : [], name: body.name, avatar: body.avatar, section: body.section, sectionId: body.sectionId, ...(typeof body.admin === 'string' ? { admin: body.admin } : {}) })
+          const room = await rt.createRoom({ members: Array.isArray(body.members) ? body.members : [], name: body.name, avatar: body.avatar, section: body.section, sectionId: body.sectionId, projectId: body.projectId, ...(typeof body.admin === 'string' ? { admin: body.admin } : {}) })
           if (body.greet === true) await rt.greetRoom(room.id).catch(error => rt.warn('ds-bot: greeting in %s failed: %s', room.name, error))
           return ok(room)
         }
@@ -1090,9 +1094,23 @@ export function install(rt) {
             permission: body.permission,
             section: body.section,
             sectionId: body.sectionId,
+            projectId: body.projectId,
           })
           return ok({ room: view().rooms.find(entry => entry.id === room.id), changes })
         }
+        case 'duplicate-room':
+          await rt.load()
+          return ok(await rt.duplicateRoom(body.id))
+        case 'project-open':
+          await rt.load()
+          return ok(await rt.openProject(body.path))
+        case 'project-update':
+          await rt.load()
+          return ok(await rt.updateProject(body.id, body))
+        case 'project-remove':
+          await rt.load()
+          await rt.removeProject(body.id)
+          return ok(view())
         // The user ticks, removes, or clears completed shared to-dos in the group's
         // details; members read and change the same list with the group_todo tool.
         case 'room-todo': {

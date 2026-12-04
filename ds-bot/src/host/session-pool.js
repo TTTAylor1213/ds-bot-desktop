@@ -437,7 +437,7 @@ export function install(rt) {
       if (inspected?.ok) return inspected.value
     } catch {}
     const header = await readSessionHeader(sessionId)
-    return rt.sessionFolder?.(header !== undefined ? { id: sessionId, header } : { id: sessionId })
+    return header?.cwd ?? rt.sessionFolder?.({ id: sessionId })
   }
 
   const liveInboxSnapshot = (agent) => ({

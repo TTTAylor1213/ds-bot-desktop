@@ -3,7 +3,7 @@ import { isMuted, toggleMuted } from './notifications.js'
 import { inkFill } from './inks.js'
 import { isMainOf } from './sources.js'
 import { HEADER, currentPart, stripHeader } from './text.js'
-import { GearIcon, PinIcon, UnreadIcon, PencilIcon, StarLineIcon, CopyIcon, HideIcon, TrashIcon, DuplicateIcon, FolderIcon, PlusIcon, CheckIcon, PeopleIcon, SignOutIcon } from './icons.js'
+import { GearIcon, PinIcon, UnreadIcon, PencilIcon, StarLineIcon, CopyIcon, HideIcon, TrashIcon, DuplicateIcon, FolderIcon, PlusIcon, CheckIcon, PeopleIcon, SignOutIcon, MemoryIcon } from './icons.js'
 import { BotMark, RoomAvatar } from './mark.js'
 import { ESCAPE_PRIORITY, useEscape } from './overlay-hooks.js'
 import { stepMenuFocus, useViewport, viewBottom } from './motion.js'
@@ -63,7 +63,7 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
     if (!box) return
     setPlace({ left: Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(menu.y, viewBottom() - box.height - 8)) })
   }, [menu.x, menu.y, tick])
-  const isSpecial = menu.kind === 'agent' || menu.kind === 'agent-session' || menu.kind === 'section' || menu.kind === 'section-add'
+  const isSpecial = menu.kind === 'agent' || menu.kind === 'agent-session' || menu.kind === 'section' || menu.kind === 'section-add' || menu.kind === 'project'
   const bot = isSpecial ? undefined : roster.byId[menu.id]
   const room = isSpecial ? undefined : roster.roomsById[menu.id]
   // Only a Bot that is waiting on a hand-off offers to give one up. Keep hook order unconditional.
@@ -74,7 +74,7 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
   const useReadSessions = useSessions ?? useNullSessions
   useReadSessions((list) => { sessionsRef.current = list; return null })
   if (menu.kind === 'agent' || menu.kind === 'agent-session') return h(AgentMenu, { menu, roster, actions, leaving })
-  if (menu.kind === 'section' || menu.kind === 'section-add') return h(SectionMenu, { menu, roster, actions, leaving })
+  if (menu.kind === 'section' || menu.kind === 'section-add' || menu.kind === 'project') return h(SectionMenu, { menu, roster, actions, leaving })
   const entry = bot ?? room
   if (entry === undefined) return null
   const isMainBot = isMainOf(roster, menu.id)
@@ -91,11 +91,18 @@ export function ContextMenu({ menu, roster, actions, useWork, useSessions, leavi
       [isMuted(entry.id) ? t('Unmute notifications') : t('Mute notifications'), UnreadIcon, () => toggleMuted(entry.id)],
     ],
     isTile ? [] : sectionMoveItems(entry, roster, actions),
+    room ? [
+      ...(roster.projects ?? []).filter(project => project.id !== room.projectId).map(project => [
+        t('Move to project {name}', { name: project.name }), FolderIcon, () => actions.updateRoom(room.id, { projectId: project.id }),
+      ]),
+      room.projectId ? [t('Remove from project'), FolderIcon, () => actions.updateRoom(room.id, { projectId: null })] : null,
+    ] : [],
     [
       bot ? [t('Rename Bot'), PencilIcon, () => actions.renameBot(bot.id)] : null,
       bot ? [t('Edit Bot'), GearIcon, () => actions.openSettings('bots', bot.id)] : null,
       room ? [t('Group settings'), GearIcon, () => actions.openSettings('groups', room.id)] : null,
       room ? [t('Rename group'), PencilIcon, () => actions.renameBot(room.id)] : null,
+      room ? [t('Duplicate group chat'), DuplicateIcon, async () => { const copy = await actions.duplicateRoom(room.id); actions.openSession(copy.id) }] : null,
       bot && !isPrivate ? [t('Duplicate'), DuplicateIcon, async () => { const copy = await actions.duplicateBot(bot.id); actions.openSession(copy.id) }] : null,
       bot && !isMainBot && !isPrivate ? [t('Make Main Bot'), StarLineIcon, () => actions.setMain(bot.id, true)] : null,
       bot && isMainBot && mainCount > 1 ? [t('Remove Main Bot role'), StarLineIcon, () => actions.setMain(bot.id, false)] : null,
@@ -143,10 +150,24 @@ function SectionMenu({ menu, roster, actions, leaving }) {
     if (!box) return
     setPlace({ left: Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(menu.y, viewBottom() - box.height - 8)) })
   }, [menu.x, menu.y, tick])
-  const sections = roster.sections ?? []
+  const project = menu.kind === 'project'
+  const sections = (project ? roster.projects : roster.sections) ?? []
   const index = sections.findIndex(sec => sec.id === menu.id)
   const sec = sections[index]
   if (sec === undefined) return null
+  if (project) {
+    const items = [
+      [t('Rename project'), PencilIcon, () => actions.beginSectionRename(sec.id)],
+      [t('Create group chat'), PlusIcon, () => actions.openNewChat('group', null, sec.id)],
+      [t('Project memory'), MemoryIcon, () => actions.openMemory(sec.id)],
+      [t('Remove project'), TrashIcon, () => actions.removeProject(sec.id)],
+    ]
+    return h('div', { ref, className: 'bt-menu', role: 'menu', 'aria-label': t('{name} actions', { name: sec.name }), style: place, 'data-leaving': leaving || undefined },
+      items.map(([label, Icon, run]) => h('button', {
+        key: label, type: 'button', role: 'menuitem',
+        onClick: () => { actions.closeMenu(); void Promise.resolve(run()).catch(error => actions.reportError(error, 'project')) },
+      }, h(Icon), h('span', { className: 'bt-menu-label' }, label))))
+  }
   if (menu.kind === 'section-add') {
     const candidates = [
       ...roster.bots.filter(bot => bot.id !== roster.mainBotId && !bot.hidden).map(bot => ({ kind: 'bot', item: bot })),

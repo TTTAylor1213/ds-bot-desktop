@@ -2,6 +2,14 @@
 
 独立仓库的 `main` 从 DS Bot 正式标签 `v0.4.6`（`5af851bb634f97f6db3c12bc08d0bd68204ec292`）开始。保留上游历史、许可、声明和开发文档。
 
+## 工程工作台 V1
+
+2026-12-04，`feat/project-workbench-v1` 从本地 Windows 开发基线 `d491412d5` 增量开发。Windows Electron 使用独立数据根、现有模型路由配置和原生 Codex CLI，已验证建工程、建群、移动与复制、双向共享记忆、自动审查和重启恢复。工程内创建 Bot 时，Bot 留在团队名册，创建完成后返回选成员界面。
+
+Codex CLI 现在按群聊会话的工作目录执行。Windows Electron 实测旧线程恢复、两个工程的新群、群聊移动到另一工程后，省略 `workdir` 的命令均落在对应群聊目录。
+
+退出正在运行的源码版后，从 **DS Bot (Dev)** 或 `start.ps1` 启动当前分支。操作与作用域见[工程工作台 V1](docs/plans/2026-12-04-project-workbench.md)。
+
 ## 环境与启动
 
 在 Windows x64 上使用 PowerShell、Git、Node.js 22.19 或更新版本及 npm。本机验证环境使用 Windows 10（19045）、PowerShell 7、Node.js 24.14.1、npm 11.11.0。官方脚本根据锁文件安装依赖和 Electron，无需全局安装 Electron。基线使用 Electron 44.7.0 和内置 DSH 0.2.2-rc.5。

@@ -151,6 +151,7 @@ export function FolderMenu({
   maxExtra = MAX_EXTRA_DIRS,
   group = false,
   team = false,
+  project = false,
   multiple = false,
   actions,
   run,
@@ -506,7 +507,7 @@ export function FolderMenu({
   const defaultBlockedByLimit = multi && !defaultChecked && atLimit
   const listView = h('div', { key: 'list', className: 'bt-folder-view' },
     modeBar,
-    team ? null : h('button', {
+    team || project ? null : h('button', {
       type: 'button',
       role: multi ? 'menuitemcheckbox' : 'menuitemradio',
       'aria-checked': defaultChecked,
@@ -644,18 +645,20 @@ export function FolderMenu({
   const triggerTitle = committedExtraCount > 0
     ? [committedSel.workDir || info?.team || fallback, ...committedExtras].join('\n')
     : (committedSel.workDir || (!group && !team ? info?.team : undefined) || undefined)
+  const triggerLabel = project ? t('Open folder') : team ? t('Team workspace: {folder}', { folder: value ?? '' }) : t('Working folder: {folder}', { folder: triggerName })
 
   return h(Fragment, null,
     h('button', {
-      ref: button, type: 'button', className: 'bt-model-trigger bt-folder-trigger', 'data-wide': wide || undefined,
+      ref: button, type: 'button', className: project ? 'bt-round' : 'bt-model-trigger bt-folder-trigger', 'data-wide': wide || undefined,
       'aria-haspopup': 'menu', 'aria-expanded': isOpen,
-      'aria-label': team ? t('Team workspace: {folder}', { folder: value ?? '' }) : t('Working folder: {folder}', { folder: triggerName }),
-      title: triggerTitle, onClick: toggle, disabled,
+      'aria-label': triggerLabel,
+      title: project ? triggerLabel : triggerTitle, onClick: toggle, disabled,
     },
-    h('span', { className: 'bt-model-copy' },
-      h('span', { className: 'bt-model-name' }, triggerName),
-      triggerSub ? h('span', { className: 'bt-model-provider' }, triggerSub) : null),
-    h(Caret)),
+    project ? h(FolderIcon) : h(Fragment, null,
+      h('span', { className: 'bt-model-copy' },
+        h('span', { className: 'bt-model-name' }, triggerName),
+        triggerSub ? h('span', { className: 'bt-model-provider' }, triggerSub) : null),
+      h(Caret))),
     shownPlace ? createPortal(h('div', { ref: menu, className: `bt-menu bt-model-menu bt-folder-menu${shownPlace.bottom !== undefined ? ' bt-menu-up' : ''}`, role: 'menu', 'aria-label': team ? t('Team workspace') : t('Working folder'), style: shownPlace, 'data-leaving': leaving || undefined },
       shownView,
       shownProblem ? h('div', { className: 'bt-folder-error', role: 'alert' }, shownProblem) : null), document.body) : null)

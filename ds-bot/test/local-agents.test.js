@@ -1600,16 +1600,17 @@ test('codex app-server: thread start and resume send the fields Codex reads', as
     ['danger-full-access', 'danger-full-access', 'never'],
   ]) {
     const record = join(mkdtempSync(join(tmpdir(), 'dsb-codex-params-')), 'params.jsonl')
+    const cwdFor = async () => dirname(record)
     const records = {}
     const messages = [system('sys', 'You are Kai, a coder.'), user('m1', 'hello')]
-    const first = makeAdapter({ preset, records, codexArgs: ['--record', record] })
+    const first = makeAdapter({ preset, records, cwdFor, codexArgs: ['--record', record] })
     try {
       await collect(first.stream(options('s1', messages, { provider: 'local-codex-cli', model: 'gpt-5.1-codex' })))
     } finally {
       await first.dispose()
     }
     // A new host resumes the thread the first one saved.
-    const second = makeAdapter({ preset, records, codexArgs: ['--record', record] })
+    const second = makeAdapter({ preset, records, cwdFor, codexArgs: ['--record', record] })
     try {
       await collect(second.stream(options('s1', [...messages, user('m2', 'again')], { provider: 'local-codex-cli', model: 'gpt-5.1-codex' })))
     } finally {
@@ -1662,6 +1663,24 @@ test('codex: a thread opens with the permission preset, instructions and tool se
   assert.equal(server.command, process.execPath)
   assert.match(server.env.DSBOT_MCP_URL, /^http:\/\/127\.0\.0\.1:/)
   assert.match(server.env.DSBOT_MCP_TOKEN, /^\S+$/)
+})
+
+test('codex: a saved thread resumes in the current Session folder', async (t) => {
+  const teamFolder = mkdtempSync(join(tmpdir(), 'dsb-codex-team-'))
+  const groupFolder = mkdtempSync(join(tmpdir(), 'dsb-codex-group-'))
+  t.after(() => {
+    rmSync(teamFolder, { recursive: true, force: true })
+    rmSync(groupFolder, { recursive: true, force: true })
+  })
+  const provider = 'local-codex-cli'
+  const records = { s1: { route: provider, model: 'default', cliSessionId: 'saved-thread', cwd: teamFolder } }
+  const adapter = makeAdapter({ records, cwdFor: async () => groupFolder })
+  t.after(() => adapter.dispose())
+  const out = await collect(adapter.stream(options('s1', [user('m1', 'show-thread')], { provider })))
+  const params = JSON.parse(out.text)
+  assert.equal(params.threadId, 'saved-thread')
+  assert.equal(params.cwd, groupFolder)
+  assert.equal(records.s1.cwd, groupFolder)
 })
 
 // The level goes on the request that starts the turn, so a Bot's choice travels

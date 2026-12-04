@@ -168,15 +168,15 @@ export function install(rt) {
 
   // Saved as the real path. Privacy checks on writes run with the target Bot or
   // group's state just before commit, including when that state changes mid-save.
-  async function cleanWorkDir(input) {
+  async function cleanWorkDir(input, options) {
     const text = unquote(input)
-    return text === '' ? undefined : workFolder(text)
+    return text === '' ? undefined : workFolder(text, options)
   }
 
   async function workFolder(text, options) {
     const result = await workFolderProblem(text, { checkPrivate: false, ...options })
     const path = requireFolder(text, result)
-    return path === result.team ? undefined : path
+    return path === result.team && options?.keepTeam !== true ? undefined : path
   }
 
   // Bots without their own folder move at their next turn. The old files stay put.

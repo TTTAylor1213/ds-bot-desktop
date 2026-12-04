@@ -9,7 +9,8 @@ import { t } from './i18n.js'
 import { sendsOnEnter } from './enter-key.js'
 import { PasteCard, foldPastedText } from './paste-card.js'
 
-export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
+export function NewChat({ mode, sectionId = null, projectId = null, paneLeft, roster, actions }) {
+  const project = roster.projects?.find(entry => entry.id === projectId)
   const [query, setQuery] = useState('')
   const [picked, setPicked] = useState([])
   const [group, setGroup] = useState(mode === 'group')
@@ -69,6 +70,12 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   // Close first: closing the new-chat pane keeps the details panel, while closing
   // nothing would clear it.
   const created = (bot) => {
+    if (projectId && group) {
+      setDraft(null)
+      if (choosingAdmin) chooseAdmin(bot)
+      else pick(bot)
+      return
+    }
     close()
     actions.openSession(bot.id)
     actions.showDetails(bot.id, 'settings')
@@ -78,7 +85,8 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const makeGroup = async () => {
     if (admin === null || picked.length === 0) return
     const text = draftText().trim()
-    const room = await actions.createRoom([admin, ...picked], { admin, ...(sectionId ? { sectionId } : {}), ...(text ? {} : { greet: true }) })
+    const location = projectId ? { projectId } : sectionId ? { sectionId } : {}
+    const room = await actions.createRoom([admin, ...picked], { admin, ...location, ...(text ? {} : { greet: true }) })
     if (text) await actions.send(room.id, text)
     actions.openSession(room.id)
     close()
@@ -132,7 +140,7 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   if (draft) {
     return h('div', { className: 'bt-pane', style: { left: paneLeft } },
       h(CreateBot, {
-        roster, actions, start: draft, brief: draftText().trim(), canGoBack: draft.fromList,
+        roster, actions, start: draft, brief: projectId ? '' : draftText().trim(), canGoBack: draft.fromList,
         onBack: draft.fromList ? () => { setDraft(null); setTimeout(() => inputRef.current?.focus()) } : close,
         onCreated: created,
       }))
@@ -148,7 +156,7 @@ export function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
     h('div', { className: 'bt-newchat', role: 'dialog', 'aria-modal': true, 'aria-label': mode === 'search' ? t('Search') : t('New chat') },
       h('div', { className: 'bt-to-wrap' },
         h('div', { className: 'bt-to' },
-          h('span', { className: 'bt-to-label' }, t('To:')),
+          h('span', { className: 'bt-to-label', title: project?.workDir }, project?.name ?? t('To:')),
           adminBot ? h('span', { key: adminBot.id, className: 'bt-token bt-token-admin', title: t('Admin') },
             h(BotMark, { bot: adminBot, size: 16 }), adminBot.name, h(AdminStar),
             h('button', { type: 'button', 'aria-label': t('Remove {name}', { name: adminBot.name }), onClick: () => setAdmin(null) }, '×')) : null,

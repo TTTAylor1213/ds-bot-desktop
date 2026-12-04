@@ -6,7 +6,7 @@ import { createHash, randomBytes } from 'node:crypto'
 // every request of a conversation, so its size is what a scope may always have in view;
 // the user can change these three (prefs.memoryLimits). A topic is read whole in one
 // bot_recall. An entry holds one fact.
-export const MEMORY_LIMITS = { entry: 300, group: 12_000, bot: 8_000, team: 4_000, topic: 16_000, topics: 40 }
+export const MEMORY_LIMITS = { entry: 300, group: 12_000, project: 12_000, bot: 8_000, team: 4_000, topic: 16_000, topics: 40 }
 // What one MEMORY.md may take of the model's window, however large the size is set.
 export const WINDOW_SHARE = 0.02
 
@@ -369,10 +369,10 @@ export const wordsOf = (text) => {
 // the model can correct them, then the newest. Topics can hold far more than a
 // model's window. `home` is the memory the review writes, tagged `tag`: a Bot's own,
 // or a group's.
-export function reviewEntries(home, team, budget = REVIEW_MEMORY_MAX, about = '', tag = 'own') {
+export function reviewEntries(home, team, budget = REVIEW_MEMORY_MAX, about = '', tag = 'own', project = []) {
   const tagged = (files, scope) => files.flatMap(file => file.entries.map(entry => ({ ...entry, file, scope })))
-  const main = [...tagged(home.slice(0, 1), tag), ...tagged(team.slice(0, 1), 'team')]
-  const topics = [...tagged(home.slice(1), tag), ...tagged(team.slice(1), 'team')]
+  const main = [...tagged(home.slice(0, 1), tag), ...tagged(project.slice(0, 1), 'project'), ...tagged(team.slice(0, 1), 'team')]
+  const topics = [...tagged(home.slice(1), tag), ...tagged(project.slice(1), 'project'), ...tagged(team.slice(1), 'team')]
   let used = main.reduce((sum, entry) => sum + entry.text.length, 0)
   const asked = wordsOf(about)
   const shared = entry => [...wordsOf(`${entry.text} ${entry.file.topic ?? ''}`)].filter(word => asked.has(word)).length
@@ -456,6 +456,7 @@ export function parseReview(text) {
 }
 const wellFormed = (change) => {
   if (change === null || typeof change !== 'object') return false
+  if (change.project !== undefined && typeof change.project !== 'boolean') return false
   const texted = typeof change.text === 'string' && change.text.trim() !== ''
   const numbered = Number.isInteger(Number(change.entry)) && Number(change.entry) >= 1
   if (change.op === 'add') return texted && (change.topic === undefined || typeof change.topic === 'string') && (change.team === undefined || typeof change.team === 'boolean') && (change.for === undefined || typeof change.for === 'string') && (change.group === undefined || typeof change.group === 'string') && (change.until === undefined || typeof change.until === 'string')

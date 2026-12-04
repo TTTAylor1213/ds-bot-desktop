@@ -5,6 +5,7 @@
 //
 //   <home>/memory/bots/<botId>/    a Bot's own MEMORY.md and topics
 //   <home>/memory/groups/<roomId>/ what the members of one group chat share there
+//   <home>/memory/projects/<id>/  what all group chats of one project share
 //   <home>/memory/team/            what every Bot reads
 //   <home>/memory/journal.jsonl    non-private changes, with the line before and after
 //   <home>/memory/bots/<botId>/journal.jsonl    a private Bot's own change log
@@ -39,6 +40,7 @@ import { stableCacheKey } from './cache-key.js'
 import { inside, pendingPath, read as readPending, readAsync as readPendingAsync, record as pendingRecord, relativePath, serialize as serializePending } from './memory-pending.js'
 import { linesFor } from './steward.js'
 import { estimateTokens, splitRef, textOf, unquote } from './text.js'
+import { fenceQuotedText } from '../shared/quoted-text-fence.js'
 import { EMPTY_MAIN, GONE, DENIED, MAIN, MEMORY_LIMITS, NO_MATCH, RECENT_REMOVAL, REFUSED, ROUTED, addLink, bodySize, cleanDay, cleanEntry, cleanTopic, entryId, fitWindow, formatEntry, insertEntry, isEmptyTopic, isExpired, isPinned, joinLines, looksSecret, matchEntries, newEntryId, parseAsk, parseMemory, promptEntry, readdMatch, TEAM_SHARED, removeLink, splitMeta, squash, topicAbout, WINDOW_SHARE, wordsOf } from './memory-entries.js'
 import { entryWords, pickRecalled, rankEntries } from './memory-search.js'
 import { GROUP_HEADING, GROUP_MEMORY_SOURCE, GROUP_REVIEW_SOURCE, MEMORY_RECALL_SOURCE, MEMORY_UPDATE_SOURCE, OWN_HEADING, OWN_MEMORY_SOURCE, RECALL_HEADING, RECALL_NOTE, SUMMARY_SYSTEM, UPDATE_HEADING, UPDATE_NOTE, askRequest, askSystem, groupNote, groupSummaryRequest, memoryRules, summaryRequest, teamRule } from './memory-copy.js'
@@ -152,8 +154,9 @@ export function install(rt) {
   const TEAM = { kind: 'team' }
   const ownScope = botId => ({ kind: 'bot', botId })
   const groupScope = roomId => ({ kind: 'group', roomId })
-  const dirOf = scope => (scope.kind === 'team' ? join(root, 'team') : scope.kind === 'group' ? join(root, 'groups', safeId(scope.roomId)) : join(root, 'bots', safeId(scope.botId)))
-  const scopeKey = scope => (scope.kind === 'team' ? 'team' : scope.kind === 'group' ? `group:${scope.roomId}` : `bot:${scope.botId}`)
+  const projectScope = projectId => ({ kind: 'project', projectId })
+  const dirOf = scope => (scope.kind === 'team' ? join(root, 'team') : join(root, `${scope.kind}s`, safeId(scope.botId ?? scope.roomId ?? scope.projectId)))
+  const scopeKey = scope => (scope.kind === 'team' ? 'team' : `${scope.kind}:${scope.botId ?? scope.roomId ?? scope.projectId}`)
   // A private Bot's before/after text never goes into the team-wide change log.
   const journalFor = (scope, op) => {
     const botId = scope?.startsWith('bot:') ? scope.slice(4) : undefined
@@ -167,6 +170,15 @@ export function install(rt) {
   const roomIdOf = sessionId => rt.groupOwners.get(sessionId)?.roomId ?? rt.taskOwners?.get(sessionId)?.roomId ?? rt.pastOwners.get(sessionId)?.roomId
   // The Bot whose model keeps a group's memory: its admin, else its first member.
   const keeperOf = room => rt.botOf(room.admin) ?? room.members.map(id => rt.botOf(id)).find(Boolean)
+  const projectKeeper = projectId => Object.values(state.rooms).filter(room => room.projectId === projectId)
+    .map(keeperOf).find(Boolean) ?? rt.botOf(state.mainBotIds?.[0])
+
+  // Resolve the scope from the caller's current group, never from a project name.
+  const projectOfRoom = (roomId, botId) => {
+    const room = roomId === undefined ? undefined : rt.roomOf(roomId)
+    if (!room?.members.includes(botId) || room.projectId === undefined) return undefined
+    return rt.projectOf?.(room.projectId)
+  }
 
   // An unreadable memory is not an empty one: callers that change it fail instead of
   // writing over what could not be read, the way store.js treats a broken state.json.
@@ -1080,7 +1092,8 @@ export function install(rt) {
     const gone = [scope.kind === 'bot' ? scope.botId : undefined, botActor].some(id => id !== undefined && rt.botOf(id) === undefined)
     if (gone) throw Object.assign(new Error('That Bot has been deleted'), { code: GONE })
     if (scope.kind === 'group' && rt.roomOf(scope.roomId) === undefined) throw Object.assign(new Error('That group chat has been deleted'), { code: GONE })
-    const denied = botActor === undefined ? undefined : writeDenied(scope, botActor)
+    if (scope.kind === 'project' && rt.projectOf?.(scope.projectId) === undefined) throw Object.assign(new Error('That project was removed'), { code: GONE })
+    const denied = botActor === undefined ? undefined : writeDenied(scope, botActor, actor.roomId)
     if (denied !== undefined) throw Object.assign(new Error(denied), { code: DENIED })
   }
 
@@ -1102,19 +1115,24 @@ export function install(rt) {
     if (/^(group|this group|群|本群|群聊)$/i.test(value)) {
       return roomId === undefined ? { error: 'There is no group memory here: scope "group" is for the group chat you speak in, from your conversation there.' } : { scope: groupScope(roomId) }
     }
+    if (/^(project|this project|工程|本工程|项目|本项目)$/i.test(value)) {
+      const project = projectOfRoom(roomId, botId)
+      return project === undefined ? { error: 'There is no project memory here. Use scope "project" from a group chat in the project.' } : { scope: projectScope(project.id) }
+    }
     if (/^(team|团队|共享)$/i.test(value)) return { scope: TEAM }
     const bot = rt.findBot(value)
     if (bot === undefined) return { error: `No Bot named ${value}. scope is "own", ${roomId === undefined ? '' : '"group", '}"team", or a Bot's name.` }
     return { scope: ownScope(bot.id) }
   }
-  function writeDenied(scope, botId) {
+  function writeDenied(scope, botId, roomId) {
     if (scope.kind === 'team') return writesTeam(botId) ? undefined : 'Only Main Bots and group admins write the team memory. Ask a Main Bot with delegate_work what the team should know.'
     if (scope.kind === 'group') return rt.roomOf(scope.roomId)?.members.includes(botId) ? undefined : 'Only the members of a group chat write its memory.'
+    if (scope.kind === 'project') return projectOfRoom(roomId, botId)?.id === scope.projectId ? undefined : 'Only members speaking in a group in this project can write its memory.'
     if (scope.botId !== botId && rt.isPrivate(scope.botId)) return 'That Bot is private. Ask the user to share what you need.'
     if (scope.botId !== botId && !rt.isMain(botId)) return 'Only a Main Bot can change another Bot\'s memory. Use delegate_work or note_bot to tell that Bot instead.'
     return undefined
   }
-  const labelOf = (scope, botId) => (scope.kind === 'team' ? 'the team memory' : scope.kind === 'group' ? 'the group memory' : scope.botId === botId ? 'your memory' : `${rt.botOf(scope.botId)?.name ?? 'that Bot'}'s memory`)
+  const labelOf = (scope, botId) => (scope.kind !== 'bot' ? `the ${scope.kind} memory` : scope.botId === botId ? 'your memory' : `${rt.botOf(scope.botId)?.name ?? 'that Bot'}'s memory`)
 
   // The words an entry may not hold.
   const secretEntry = text => (rt.redactSecrets?.(text) ?? text) !== text || looksSecret(text)
@@ -2059,6 +2077,32 @@ export function install(rt) {
     text: context => sectionFor(context?.agent?.id),
   }), 'ds-bot: memory section')
 
+  // A group can move between projects. Assemble the current scope without adding
+  // project entries to a group's persisted memory snapshots or handoff history.
+  ctx.on('system-prompt/assemble', async (_assembly, context, next) => {
+    const assembled = await next()
+    const sessionId = context?.agent?.id
+    if (sessionId === undefined) return assembled
+    const roomId = roomIdOf(sessionId)
+    const bot = rt.botOf(rt.selfOf(sessionId))
+    const project = bot === undefined ? undefined : projectOfRoom(roomId, bot.id)
+    if (project === undefined) return assembled
+    const scope = projectScope(project.id)
+    try {
+      const [main, topics] = await settled(() => Promise.all([sectionReadAsync(join(dirOf(scope), MAIN)), sectionTopicsAsync(scope)]))
+      if (projectOfRoom(roomId, bot.id) !== project) return assembled
+      const text = [
+        '# Current project memory',
+        'These saved entries apply only to the current project. Use bot_recall with scope "project" for details. Use bot_remember with scope "project" for confirmed facts, decisions, constraints and verified progress useful to other groups in this project. Keep group-only context in group memory.',
+        fenceQuotedText(sectionEntries(main, topics.lines, bot).join('\n'), 'saved project entries'),
+      ].join('\n')
+      return { ...assembled, sections: [...assembled.sections ?? [], { name: 'ds-bot-project-memory', text }] }
+    } catch (error) {
+      rt.warn('ds-bot: project memory not read: %s', error?.message ?? error)
+      return assembled
+    }
+  })
+
   // Resident own+team memory and group memory arrive as part-opening snapshot
   // messages (and refresh whenever the context epoch advances after a DSH
   // checkpoint or CLI compaction), keeping the system prompt + tool prefix
@@ -2579,7 +2623,7 @@ export function install(rt) {
     added: today(),
   })
 
-  const SCOPE_WRITE = { type: 'string', description: '"own" for your memory, the default in your own chat; "group" for the memory of the group chat you speak in, the default there; "team" for the memory every Bot reads (Main Bots and group admins only); or a Bot\'s name to change that Bot\'s memory (Main Bots only, when the user asks)' }
+  const SCOPE_WRITE = { type: 'string', description: '"own" for your memory, the default in your own chat; "group" for the current group chat, the default there; "project" for durable knowledge confirmed for this group\'s project; "team" for the memory every Bot reads (Main Bots and group admins only); or a Bot\'s name to change that Bot\'s memory (Main Bots only, when the user asks)' }
   const TOPIC_WHERE = { type: 'string', description: 'The topic the entry is in, if you know it; omit to look in every file' }
 
   // What bot_remember and bot_forget share: the caller, the scope, and the right to write it.
@@ -2590,9 +2634,9 @@ export function install(rt) {
     if (caller === undefined) return { error: 'Only Bots on the team keep a memory.' }
     const { scope = caller.roomId === undefined ? ownScope(caller.bot.id) : groupScope(caller.roomId), error } = namedScope(args.scope, caller.bot.id, caller.roomId)
     if (error) return { error }
-    const denied = writeDenied(scope, caller.bot.id)
+    const denied = writeDenied(scope, caller.bot.id, caller.roomId)
     if (denied) return { error: denied }
-    const actor = { id: caller.bot.id, name: caller.bot.name, session: caller.sessionId }
+    const actor = { id: caller.bot.id, name: caller.bot.name, session: caller.sessionId, roomId: caller.roomId }
     return { caller, scope, actor, label: labelOf(scope, caller.bot.id) }
   }
   const topicArg = (raw) => {
@@ -2646,7 +2690,8 @@ export function install(rt) {
         const result = replace === ''
           ? await addEntry({ ...context, topic: shared, text, meta })
           : await replaceEntry({ ...context, topic, match: replace, text, meta, topicOnly: context.scope.kind === 'team' && args.always !== true })
-        const shows = context.scope.kind === 'group' ? 'The other members see it at their next step in this group' : 'Your other conversations see it at their next step'
+        const shows = context.scope.kind === 'project' ? 'Other groups in this project can use it'
+          : context.scope.kind === 'group' ? 'The other members see it at their next step in this group' : 'Your other conversations see it at their next step'
         return result.changed ? `${result.message} ${shows}; bot_recall finds it now.` : result.message
       } catch (failure) {
         throw writeFailure(failure)
@@ -2684,13 +2729,16 @@ export function install(rt) {
     const roomId = rt.roomOf(sessionRoomId)?.members.includes(botId) ? sessionRoomId : undefined
     const { scope, error } = namedScope(raw, botId, roomId)
     if (error) return { error }
-    if (scope === undefined) return { scopes: roomId === undefined ? [ownScope(botId), TEAM] : [ownScope(botId), groupScope(roomId), TEAM] }
+    if (scope === undefined) {
+      const project = projectOfRoom(roomId, botId)
+      return { scopes: [ownScope(botId), ...(roomId === undefined ? [] : [groupScope(roomId)]), ...(project === undefined ? [] : [projectScope(project.id)]), TEAM] }
+    }
     if (scope.kind === 'bot' && scope.botId !== botId) {
       if (rt.isPrivate(scope.botId)) return { error: 'That Bot is private. Ask the user to share what you need.' }
     }
     return { scopes: [scope] }
   }
-  const tagOf = (scope, botId) => (scope.kind === 'team' ? 'team' : scope.kind === 'group' ? 'group' : scope.botId === botId ? 'yours' : rt.botOf(scope.botId)?.name ?? '?')
+  const tagOf = (scope, botId) => (scope.kind !== 'bot' ? scope.kind : scope.botId === botId ? 'yours' : rt.botOf(scope.botId)?.name ?? '?')
 
   rt.teamTools.push(defineTool({
     name: 'bot_recall',
@@ -2698,7 +2746,7 @@ export function install(rt) {
     parameters: {
       query: { type: 'string', description: 'Words to look for, separated by spaces. An entry must have all of them; when none has, those with the most are shown' },
       topic: { type: 'string', description: 'A topic to read whole, as listed with [[topic]]' },
-      scope: { type: 'string', description: 'Omit for yours, the team\'s, and in a group chat the group\'s; "own", "group", "team", or a Bot\'s name to read that Bot\'s memory, unless it is private' },
+      scope: { type: 'string', description: 'Omit to search every scope available here. Use "own", "group", "project" for the current group\'s project, "team", or a public Bot\'s name.' },
     },
     output,
     async execute(args, exec) {
@@ -3007,6 +3055,12 @@ export function install(rt) {
   // shows by tag, and the keeper, whose model writes the summary and answers. A group
   // left with no Bot has no keeper: its entries still show and can be removed.
   function panelOf(body) {
+    if (body.projectId != null) {
+      const project = rt.projectOf?.(body.projectId)
+      if (project === undefined) throw new Error('Unknown project')
+      const keeper = projectKeeper(project.id)
+      return { id: project.id, name: project.name, project: true, keeper, tag: { sessionId: keeper && rt.chatOf(keeper.id), kind: 'memory', cacheKey: `mem-panel:${project.id}` }, scopes: { project: projectScope(project.id) } }
+    }
     if (body.roomId !== undefined && body.roomId !== null) {
       const room = rt.roomOf(String(body.roomId))
       if (room === undefined) throw new Error('Unknown group chat')
@@ -3016,16 +3070,17 @@ export function install(rt) {
     if (bot === undefined) throw new Error('Unknown Bot')
     return { id: bot.id, name: bot.name, group: false, keeper: bot, tag: { sessionId: rt.chatOf(bot.id), kind: 'memory', cacheKey: `mem-panel:${bot.id}` }, scopes: { own: ownScope(bot.id), team: TEAM } }
   }
-  const panelBody = panel => (panel.group ? { roomId: panel.id } : { botId: panel.id })
-  const panelLabel = (panel, scope) => (scope.kind === 'team' ? 'the team memory' : panel.group ? 'the group memory' : `${panel.name}'s memory`)
+  const panelHome = panel => (panel.project ? 'project' : panel.group ? 'group' : 'own')
+  const panelBody = panel => (panel.project ? { projectId: panel.id } : panel.group ? { roomId: panel.id } : { botId: panel.id })
+  const panelLabel = (panel, scope) => (scope.kind === 'bot' ? `${panel.name}'s memory` : labelOf(scope))
 
   function startSummary(panel, loaded, language, hash, day) {
     const { keeper } = panel
     const model = keeper.model
     const job = (async () => {
       const budget = await panelBudget(keeper)
-      const request = panel.group
-        ? groupSummaryRequest({ name: panel.name, lines: boundedSummaryLines(loaded.group, budget, day), language })
+      const request = panel.group || panel.project
+        ? groupSummaryRequest({ name: panel.name, lines: boundedSummaryLines(loaded[panelHome(panel)], budget, day), language, project: panel.project })
         : summaryRequest({
             name: panel.name,
             own: boundedSummaryLines(loaded.own, Math.ceil(budget * 0.7), day),
@@ -3073,6 +3128,7 @@ export function install(rt) {
       places: [
         ...Object.values(state.bots).map(bot => ({ key: scopeKey(ownScope(bot.id)), kind: 'bot', name: bot.name })),
         ...Object.values(state.rooms).map(room => ({ key: scopeKey(groupScope(room.id)), kind: 'group', name: room.name })),
+        ...(state.projects ?? []).map(project => ({ key: scopeKey(projectScope(project.id)), kind: 'project', name: project.name })),
       ],
       error: failed !== undefined && !summarizing.has(panel.id) ? failed.message : null,
     }
@@ -3080,15 +3136,15 @@ export function install(rt) {
 
   async function memoryAsk(body) {
     const panel = panelOf(body)
-    if (panel.keeper === undefined) throw new Error('No Bot is left in this group chat')
+    if (panel.keeper === undefined) throw new Error(panel.project ? 'No Bot is available to answer for this project' : 'No Bot is left in this group chat')
     const text = String(body.text ?? '').trim().slice(0, ASK_TEXT_MAX)
     if (text === '') throw new Error('Type a question or a change first')
     const budget = await panelBudget(panel.keeper)
     const loadedScopes = await settled(async () => Promise.all(Object.entries(panel.scopes).map(async ([tag, scope]) => [tag, await loadScopeAsync(scope)])))
     const { numbered, left } = boundedAskEntries(loadedScopes, text, budget)
-    const answer = parseAsk(await botShot(panel.keeper, askSystem(panel.group), askRequest({ name: panel.name, group: panel.group, numbered, left, language: languageNow(), text }), panel.tag))
+    const answer = parseAsk(await botShot(panel.keeper, askSystem(panel.group, panel.project), askRequest({ name: panel.name, group: panel.group, project: panel.project, numbered, left, language: languageNow(), text }), panel.tag))
     const meta = { source: 'memory panel', by: 'user', added: today() }
-    const home = panel.group ? 'group' : 'own'
+    const home = panelHome(panel)
     const changes = []
     for (const change of answer.changes.slice(0, ASK_CHANGES_MAX)) {
       const op = String(change?.op ?? '')
@@ -3118,7 +3174,7 @@ export function install(rt) {
   // One entry the user removes from the list.
   async function memoryForget(body) {
     const panel = panelOf(body)
-    const scope = panel.scopes[body.scope] ?? panel.scopes[panel.group ? 'group' : 'own']
+    const scope = panel.scopes[body.scope] ?? panel.scopes[panelHome(panel)]
     const topic = body.topic === null || body.topic === undefined ? undefined : cleanTopic(body.topic)
     await removeEntry({ scope, topic, match: String(body.text ?? ''), actor: USER, label: panelLabel(panel, scope) })
     return await memoryView(panelBody(panel))
@@ -3135,7 +3191,7 @@ export function install(rt) {
   const userTopic = raw => (raw === null || raw === undefined || raw === '' ? undefined : cleanTopic(raw))
   async function memoryEdit(body) {
     const panel = panelOf(body)
-    const scope = panel.scopes[body.scope] ?? panel.scopes[panel.group ? 'group' : 'own']
+    const scope = panel.scopes[body.scope] ?? panel.scopes[panelHome(panel)]
     const text = userEntry(body.next)
     const meta = { source: 'memory panel', by: 'user', added: today() }
     await replaceEntry({ scope, topic: userTopic(body.topic), match: String(body.text ?? ''), text, meta, actor: USER, label: panelLabel(panel, scope) })
@@ -3143,7 +3199,7 @@ export function install(rt) {
   }
   async function memoryAdd(body) {
     const panel = panelOf(body)
-    const scope = panel.scopes[body.scope] ?? panel.scopes[panel.group ? 'group' : 'own']
+    const scope = panel.scopes[body.scope] ?? panel.scopes[panelHome(panel)]
     const text = userEntry(body.text)
     const meta = { source: 'memory panel', by: 'user', added: today() }
     await addEntry({ scope, topic: userTopic(body.topic), text, meta, actor: USER, label: panelLabel(panel, scope) })
@@ -3195,7 +3251,7 @@ export function install(rt) {
   // review does: what every Bot always reads is a choice of its own.
   async function memoryMove(body) {
     const panel = panelOf(body)
-    const from = panel.scopes[body.scope] ?? panel.scopes[panel.group ? 'group' : 'own']
+    const from = panel.scopes[body.scope] ?? panel.scopes[panelHome(panel)]
     const to = journalScope(body.to)
     if (to === undefined) throw new Error('Choose where to move the entry')
     if (scopeKey(to) !== scopeKey(from)) {
@@ -3218,7 +3274,7 @@ export function install(rt) {
   // One entry the user pins, or lets go of. Its text and the rest stay as they are.
   async function memoryPin(body) {
     const panel = panelOf(body)
-    const scope = panel.scopes[body.scope] ?? panel.scopes[panel.group ? 'group' : 'own']
+    const scope = panel.scopes[body.scope] ?? panel.scopes[panelHome(panel)]
     const topic = body.topic === null || body.topic === undefined ? undefined : cleanTopic(body.topic)
     const label = panelLabel(panel, scope)
     await queued(async () => {
@@ -3252,6 +3308,7 @@ export function install(rt) {
   const journalScope = key => (key === 'team' ? TEAM
     : typeof key === 'string' && key.startsWith('bot:') ? ownScope(key.slice(4))
       : typeof key === 'string' && key.startsWith('group:') ? groupScope(key.slice(6))
+        : typeof key === 'string' && key.startsWith('project:') ? projectScope(key.slice(8))
         : undefined)
 
   // The logs a panel's scopes write to: the shared log, plus a private Bot's own
@@ -3416,7 +3473,7 @@ export function install(rt) {
         id: row.id,
         time: row.time,
         op: row.op,
-        scope: row.scope === 'team' ? 'team' : typeof row.scope === 'string' && row.scope.startsWith('group:') ? 'group' : 'own',
+        scope: journalScope(row.scope)?.kind === 'bot' ? 'own' : journalScope(row.scope)?.kind ?? 'own',
         text: splitMeta(String((row.op === 'remove' ? row.before : row.after) ?? '').replace(/^\s*[-*]\s+/, '')).text,
         by: row.actor === 'user' ? 'user' : String(row.actorName ?? row.actor ?? ''),
         restored: undone.has(row.id),
@@ -3561,9 +3618,9 @@ export function install(rt) {
     return await memoryView(panelBody(panel))
   }
 
-  const { memoryReviews, memoryReviewChanged, forgetBotReview, forgetGroupReview } = installReview(rt, { root, reviewOn, mainLimit, TEAM, ownScope, groupScope, keeperOf, writesTeam, labelOf, fileName, today, writeText, settled, loadScope, loadScopeAsync, addEntry, replaceEntry, removeEntry, entryProblem, secretEntry, reviewShot, languageNow, taskOwnerOf })
+  const { memoryReviews, memoryReviewChanged, forgetBotReview, forgetGroupReview } = installReview(rt, { root, reviewOn, mainLimit, TEAM, ownScope, groupScope, projectScope, keeperOf, writesTeam, labelOf, fileName, today, writeText, settled, loadScope, loadScopeAsync, addEntry, replaceEntry, removeEntry, entryProblem, secretEntry, reviewShot, languageNow, taskOwnerOf })
 
-  const { tidyViewAsync, undoTidy, tidyNow, tidyTick, forgetScope: forgetTidyScope } = installTidy(rt, { TEAM, ownScope, groupScope, keeperOf, scopeKey, dirOf, today, queued, recoverPending, writable, settled, loadScope, loadScopeAsync, searchEntries, searchEntriesAsync, publish, writeStep, removeStep, appendStep, truncateStep, writeText, botShot, languageNow, allEntries, entryProblem, USER, changedSince, changedSinceAsync, noteWindow, windowUsable, readdGuarded: readdGuardedAsync })
+  const { tidyViewAsync, undoTidy, tidyNow, tidyTick, forgetScope: forgetTidyScope } = installTidy(rt, { TEAM, ownScope, groupScope, projectScope, keeperOf, projectKeeper, scopeKey, dirOf, today, queued, recoverPending, writable, settled, loadScope, loadScopeAsync, searchEntries, searchEntriesAsync, publish, writeStep, removeStep, appendStep, truncateStep, writeText, botShot, languageNow, allEntries, entryProblem, USER, changedSince, changedSinceAsync, noteWindow, windowUsable, readdGuarded: readdGuardedAsync })
 
   async function memoryTidyUndo(body) {
     const panel = panelOf(body)

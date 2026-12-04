@@ -15,6 +15,7 @@ import { coversConversation, Overlays } from '../../../ds-bot/src/client/overlay
 import { ReloadConfirmHost } from '../../../ds-bot/src/client/reload-recovery.js'
 import { ESCAPE_PRIORITY, useEscape, useInert } from '../../../ds-bot/src/client/overlay-hooks.js'
 import { BotReturn, TeamSidebar, YouAvatar } from '../../../ds-bot/src/client/sidebar.js'
+import { FolderMenu } from '../../../ds-bot/src/client/folder-menu.js'
 import { installStyles } from '../../../ds-bot/src/client/style-install.js'
 import { MENTION_ORIGIN } from '../../../ds-bot/src/client/text.js'
 import { allThemes, effectsOf, flatWidthOf, layoutOf, themeCss, themesOf, widthOf } from '../../../ds-bot/src/client/themes.js'
@@ -929,6 +930,7 @@ export function App({ initialTeam } = {}) {
             h(BotReturn, { ...views, wide: true }),
             h(SidebarFooterActions, { wide: true, className: 'dsb-sidebar-footer-actions' }))))
     : h(TeamSidebar, {
+        folderPicker: FolderMenu,
       ...views,
       useUi: useTeamUi,
       actions: teamSidebarActions,

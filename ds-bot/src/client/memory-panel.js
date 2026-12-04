@@ -93,8 +93,8 @@ function Summary({ owner, view, regenerate }) {
   if (view.entries.length === 0) {
     return h('div', { className: 'bt-mem-empty' },
       h('div', { className: 'bt-mem-empty-mark' }, h(MemoryIcon)),
-      h('div', { className: 'bt-mem-empty-title' }, owner.group ? t('Nothing is saved for this group yet') : t('{name} has not saved anything yet', { name: owner.name })),
-      h('div', { className: 'bt-mem-empty-text' }, owner.group
+      h('div', { className: 'bt-mem-empty-title' }, owner.project ? t('Nothing saved yet') : owner.group ? t('Nothing is saved for this group yet') : t('{name} has not saved anything yet', { name: owner.name })),
+      owner.project ? null : h('div', { className: 'bt-mem-empty-text' }, owner.group
         ? t('A group keeps the decisions, rules, and facts its work needs, for its members to read here. Tell it below, or in the group.')
         : t('Bots keep lasting preferences, decisions, and what you ask them to remember. Tell {name} below, or in its chat.', { name: owner.name })))
   }
@@ -182,7 +182,9 @@ function TidyNote({ tidy, undo }) {
 
 function Entries({ owner, view, remove, pin, layer, openMove, undoTidy }) {
   const groups = groupEntries(view.entries)
-  const sections = owner.group
+  const sections = owner.project
+    ? [{ scope: 'project', title: t('Project memory'), size: view.sizes.project }]
+    : owner.group
     ? [{ scope: 'group', title: t('Group memory'), hint: t('Only its members read it'), size: view.sizes.group }]
     : [
         { scope: 'own', title: t("{name}'s memory", { name: owner.name }), size: view.sizes.own },

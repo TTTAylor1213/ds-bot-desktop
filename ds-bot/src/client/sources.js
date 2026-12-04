@@ -65,7 +65,7 @@ function shareByIdList(nextList, prevList, prevById) {
 }
 
 const SHARED_ROSTER_FIELDS = [
-  'mainBotIds', 'sections', 'prefs', 'models', 'exchangeTurns', 'questions', 'views',
+  'mainBotIds', 'sections', 'projects', 'prefs', 'models', 'exchangeTurns', 'questions', 'views',
   'btwCards', 'sideChats', 'learning', 'learningSettled', 'secrets', 'secretStore',
   'connectors', 'capabilities', 'capabilityStatuses', 'phone', 'api', 'secretRequests',
   'connectorRequests', 'mailRequests', 'imStatus', 'imVia', 'apiVia', 'memoryReviews',
@@ -130,6 +130,7 @@ export function indexRoster(value, prev = null) {
     rooms,
     agents,
     sections: value.sections ?? [],
+    projects: value.projects ?? [],
     byId,
     roomsById,
     agentsById,

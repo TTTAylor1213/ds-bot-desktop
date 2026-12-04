@@ -1,8 +1,9 @@
 // Roster: creating, changing, and deleting Bots and group chats, the Main Bot role, and
 // the first Main Bot of a new team.
 import { isMissingSessionError, openSessions, ownChatSessions, retiredTaskSessionIds } from './threads.js'
-import { randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { mkdir } from 'node:fs/promises'
+import { basename } from 'node:path'
 import { agentAvatar } from '../client/agent-routes.js'
 import { cleanAvatarImage } from './avatar.js'
 import { ROOM_MAX_MEMBERS, ROOM_MODES, ROOM_NAME_MAX, ROOM_NOTICE_MAX, ROOM_TODO_MAX, ROOM_TODO_TEXT_MAX, ROLE_MAX, SECTION_COLORS, SECTION_NAME_MAX } from './constants.js'
@@ -1090,12 +1091,14 @@ export function install(rt) {
   async function setFlags(id, { pinned, hidden, sectionId }) {
     const entry = rt.botOf(id) ?? rt.roomOf(id) ?? rt.own(state.agents, id)
     if (entry === undefined) throw new Error('Unknown conversation')
+    if (sectionId !== undefined && entry.projectId !== undefined) checkProjectMove(entry)
     if (typeof pinned === 'boolean') entry.pinned = pinned
     if (typeof hidden === 'boolean') entry.hidden = hidden
     if (sectionId !== undefined) {
       if (sectionId === null || sectionId === '' || id === state.mainBotIds[0]) delete entry.sectionId
       else if (typeof sectionId === 'string' && (state.sections ?? []).some(sec => sec.id === sectionId)) entry.sectionId = sectionId
       else throw new Error('Unknown section')
+      unlinkProject(entry)
     }
     await rt.save()
     return entry
@@ -1104,6 +1107,10 @@ export function install(rt) {
   async function saveSection({ id, name, collapsed, color, items, add, remove } = {}) {
     if (color !== undefined && color !== null && color !== '' && !SECTION_COLORS.includes(color)) {
       throw new Error('Unknown section color')
+    }
+    for (const entryId of [...(Array.isArray(items) ? items : []), ...add ?? []]) {
+      const room = rt.roomOf(entryId)
+      if (room?.projectId !== undefined) checkProjectMove(room)
     }
     const list = (state.sections ??= [])
     let sec
@@ -1137,12 +1144,18 @@ export function install(rt) {
       }
       for (const itemId of keep) {
         const entry = entryOf(itemId)
-        if (entry !== undefined) entry.sectionId = sec.id
+        if (entry !== undefined) {
+          entry.sectionId = sec.id
+          unlinkProject(entry)
+        }
       }
     }
     for (const itemId of add ?? []) {
       const entry = entryOf(itemId)
-      if (entry !== undefined) entry.sectionId = sec.id
+      if (entry !== undefined) {
+        entry.sectionId = sec.id
+        unlinkProject(entry)
+      }
     }
     for (const itemId of remove ?? []) {
       const entry = entryOf(itemId)
@@ -1177,6 +1190,63 @@ export function install(rt) {
     for (const entry of [...Object.values(state.bots), ...Object.values(state.rooms), ...Object.values(state.agents)]) {
       if (entry.sectionId === id) delete entry.sectionId
     }
+    await rt.save()
+  }
+
+  const projectOf = id => state.projects?.find(project => project.id === id)
+
+  // A running turn has already read one project's context. Keep its memory scope until it settles.
+  function checkProjectMove(room) {
+    if (rt.roomActive?.(room.id) || rt.roomWorkView?.()[room.id]?.length > 0) {
+      throw new Error(`Wait for work in "${room.name}" to finish before changing its project`)
+    }
+  }
+
+  function unlinkProject(room) {
+    delete room.projectId
+    delete room.projectStartSeq
+  }
+
+  // The canonical folder gives a reopened project access to its existing memory.
+  async function openProject(path) {
+    const workDir = await rt.cleanWorkDir(path, { keepTeam: true })
+    if (!workDir) throw new Error('Choose a project folder')
+    const checkFolders = await rt.prepareRoomFolderCheck([workDir])
+    checkFolders()
+    const key = process.platform === 'win32' ? workDir.toLowerCase() : workDir
+    const id = `proj-${createHash('sha256').update(key).digest('hex').slice(0, 32)}`
+    let project = projectOf(id)
+    if (project === undefined) {
+      project = { id, name: (basename(workDir) || workDir).slice(0, SECTION_NAME_MAX), workDir }
+      const projects = (state.projects ??= [])
+      projects.push(project)
+    } else if (project.collapsed) {
+      delete project.collapsed
+    } else return project
+    await rt.save()
+    return project
+  }
+
+  async function updateProject(id, { name, collapsed }) {
+    const project = projectOf(id)
+    if (project === undefined) throw new Error('Unknown project')
+    if (name !== undefined) {
+      const next = unquote(name).trim().slice(0, SECTION_NAME_MAX)
+      if (next === '') throw new Error('Enter a project name')
+      project.name = next
+    }
+    if (collapsed === true) project.collapsed = true
+    else if (collapsed === false) delete project.collapsed
+    await rt.save()
+    return project
+  }
+
+  async function removeProject(id) {
+    if (projectOf(id) === undefined) throw new Error('Unknown project')
+    const rooms = Object.values(state.rooms).filter(room => room.projectId === id)
+    for (const room of rooms) checkProjectMove(room)
+    state.projects = state.projects.filter(project => project.id !== id)
+    for (const room of rooms) unlinkProject(room)
     await rt.save()
   }
 
@@ -1223,8 +1293,8 @@ export function install(rt) {
     for (const room of updateMemberNames(rooms)) await retitleRoom(room)
   }
 
-  function checkMembers(members) {
-    if (members.length < 2) throw new Error('A group chat needs at least two Bots')
+  function checkMembers(members, minimum = 2) {
+    if (members.length < minimum) throw new Error('A group chat needs at least two Bots')
     if (members.length > ROOM_MAX_MEMBERS) throw new Error(`A group chat holds at most ${ROOM_MAX_MEMBERS} Bots`)
     rt.checkNoPrivate(members)
   }
@@ -1233,37 +1303,54 @@ export function install(rt) {
   // member when it has one.
   const defaultAdmin = (members, createdBy) => (members.includes(createdBy) ? createdBy : members.find(rt.isMain) ?? null)
 
-  async function createRoom({ members: memberIds = [], name: roomName, avatar, notice, mode, admin, createdBy, section, sectionId } = {}) {
+  async function createRoom({ members: memberIds = [], name: roomName, avatar, notice, mode, admin, createdBy, section, sectionId, projectId, source } = {}) {
     const members = [...new Set(memberIds)].filter(id => liveBot(id))
-    checkMembers(members)
+    const minimum = source === undefined ? 2 : Math.min(2, members.length)
+    checkMembers(members, minimum)
     const custom = cleanRoomName(roomName ?? '')
     const adminId = admin !== undefined ? admin : defaultAdmin(members, createdBy)
     if (adminId !== null && !members.includes(adminId)) throw new Error('The admin must be a member of the group')
     if (mode !== undefined && !ROOM_MODES.includes(mode)) throw new Error(`Reply mode must be one of ${ROOM_MODES.join(', ')}`)
     if (section !== undefined || sectionId !== undefined) resolveSectionInput({ section, sectionId }, { allowCreate: false })
     const photo = cleanRoomAvatar(avatar)
-    return holdName('room', custom, () => buildRoom({ members, custom, avatar: photo, notice, mode, adminId, createdBy, section, sectionId }))
+    const project = projectOf(projectId)
+    if (projectId !== undefined && project === undefined) throw new Error('Unknown project')
+    const workDir = source === undefined ? project?.workDir : source.workDir
+    const extraDirs = source?.extraDirs?.slice()
+    const memberDirs = source?.memberDirs === undefined ? undefined : { ...source.memberDirs }
+    const paths = [workDir, ...(extraDirs ?? []), ...Object.values(memberDirs ?? {})].filter(Boolean)
+    return holdName('room', custom, async () => {
+      const checkFolders = paths.length > 0 ? await rt.prepareRoomFolderCheck(paths) : undefined
+      return buildRoom({ members, minimum, custom, avatar: photo, notice, mode, adminId, createdBy, section, sectionId, project, workDir, extraDirs, memberDirs, permission: source?.permission, checkFolders })
+    })
   }
 
-  async function buildRoom({ members, custom, avatar, notice, mode, adminId, createdBy, section, sectionId }) {
+  async function buildRoom({ members, minimum, custom, avatar, notice, mode, adminId, createdBy, section, sectionId, project, workDir, extraDirs, memberDirs, permission, checkFolders }) {
     const title = custom || autoRoomName(members)
     // The group's own Session only relays; like a member's it moves to a fresh part
     // in the group's folder once the group has one (parts.js).
-    const id = await createSession(title)
+    const id = await createSession(title, { dir: workDir })
     try {
       // A member deleted while the Session was made stays out, and the group is checked
       // again as it is written.
       const live = members.filter(member => liveBot(member))
-      checkMembers(live)
+      checkMembers(live, minimum)
+      if (project !== undefined && projectOf(project.id) !== project) throw new Error('That project was removed')
+      checkFolders?.()
       const lead = adminId === null || live.includes(adminId) ? adminId : defaultAdmin(live, createdBy)
       const name = custom || autoRoomName(live)
-      const resolvedSecId = resolveSectionInput({ section, sectionId })
+      const resolvedSecId = project === undefined ? resolveSectionInput({ section, sectionId }) : undefined
       const room = {
         id,
         name,
         ...(custom ? { named: true } : {}),
         ...(avatar ? { avatar } : {}),
         ...(resolvedSecId ? { sectionId: resolvedSecId } : {}),
+        ...(project !== undefined ? { projectId: project.id } : {}),
+        ...(workDir !== undefined ? { workDir } : {}),
+        ...(extraDirs !== undefined ? { extraDirs } : {}),
+        ...(memberDirs !== undefined ? { memberDirs } : {}),
+        ...(permission !== undefined ? { permission } : {}),
         members: live,
         admin: lead,
         mode: mode ?? 'admin',
@@ -1288,6 +1375,20 @@ export function install(rt) {
         .catch(archiveError => rt.warn('ds-bot: archiving the Session for %s failed: %s', title, archiveError))
       throw error
     }
+  }
+
+  // Copy settings through the same creation path so Sessions, memory and work start fresh.
+  async function duplicateRoom(id) {
+    const room = rt.roomOf(id)
+    if (room === undefined) throw new Error('Unknown group chat')
+    let name
+    for (let index = 1; ; index += 1) {
+      const suffix = index === 1 ? ' (copy)' : ` (copy ${index})`
+      name = `${room.name.slice(0, ROOM_NAME_MAX - suffix.length).trimEnd()}${suffix}`
+      if (rt.findRooms(name).length === 0 && !isHeld('room', name)) break
+    }
+    const { members, avatar, notice, mode, admin, sectionId, projectId } = room
+    return createRoom({ members, name, avatar, notice, mode, admin, sectionId, projectId, source: room })
   }
 
   // What a change would write to the group as it is now, or why it cannot be made. It
@@ -1322,6 +1423,9 @@ export function install(rt) {
     if ((patch.section !== undefined || patch.sectionId !== undefined) && byAdmin) {
       throw new Error(`Only the user or a Main Bot can move "${room.name}" between sidebar sections`)
     }
+    if (actorId !== undefined && room.projectId !== undefined && (patch.section !== undefined || patch.sectionId !== undefined)) {
+      throw new Error('Only the user can move a group out of a project')
+    }
     if (patch.section !== undefined || patch.sectionId !== undefined) {
       resolveSectionInput({ section: patch.section, sectionId: patch.sectionId }, { allowCreate: false })
     }
@@ -1341,8 +1445,11 @@ export function install(rt) {
     if (asked === undefined) throw new Error('Unknown group chat')
     planRoomChange(asked, patch, actorId)
     const avatar = cleanRoomAvatar(patch.avatar)
-    const moving = patch.workDir !== undefined
-    const workDir = moving ? await rt.cleanWorkDir(patch.workDir ?? '') : undefined
+    const project = patch.projectId === undefined || patch.projectId === null ? undefined : projectOf(patch.projectId)
+    if (patch.projectId != null && project === undefined) throw new Error('Unknown project')
+    if (patch.projectId !== undefined && actorId !== undefined) throw new Error('Only the user can move a group between projects')
+    const moving = patch.workDir !== undefined || project !== undefined
+    const workDir = moving ? await rt.cleanWorkDir(patch.workDir ?? project?.workDir ?? '', { keepTeam: project !== undefined }) : undefined
     const extraDirs = patch.extraDirs === undefined ? undefined : await rt.cleanExtraDirs(patch.extraDirs ?? [])
     const paths = [...(workDir === undefined ? [] : [workDir]), ...(extraDirs ?? [])]
     const checkFolders = paths.length > 0 ? await rt.prepareRoomFolderCheck(paths) : undefined
@@ -1351,6 +1458,10 @@ export function install(rt) {
     const { members, admin, name, notice, permission } = planRoomChange(room, patch, actorId)
     // The privacy check and the room write must run in the same turn.
     checkFolders?.()
+    if (project !== undefined && projectOf(project.id) !== project) throw new Error('That project was removed')
+    if ((patch.projectId !== undefined && room.projectId !== project?.id) || (room.projectId !== undefined && (patch.section !== undefined || patch.sectionId !== undefined))) {
+      checkProjectMove(room)
+    }
 
     const changes = []
     const names = ids => ids.map(member => liveBot(member)?.name).filter(Boolean).join(', ')
@@ -1437,6 +1548,15 @@ export function install(rt) {
           const secName = (state.sections ?? []).find(sec => sec.id === nextSecId)?.name ?? nextSecId
           sectionChange = `moved it to section "${secName}"`
         }
+      }
+      unlinkProject(room)
+    }
+    if (patch.projectId !== undefined) {
+      if (project === undefined) unlinkProject(room)
+      else {
+        if (room.projectId !== project.id) room.projectStartSeq = room.seq ?? 0
+        room.projectId = project.id
+        delete room.sectionId
       }
     }
     // The preset is written before its first await; the members' Sessions follow it.
@@ -1753,8 +1873,8 @@ export function install(rt) {
     onBotDelete: hook => { botDeleteHooks.unshift(hook) },
     ensureWorkspace, keepTeamFolder, createSession, createBot, duplicateBot, updateBot, setFlags,
     agentPresetRows, agentPresetFits: presetFits, botPresetOf, resolveOwnedPreset, presetProblem,
-    saveSection, reorderSections, deleteSection,
-    roomBusy, autoRoomName, retitleRoom, createRoom, updateRoom, deleteRoom,
+    saveSection, reorderSections, deleteSection, projectOf, openProject, updateProject, removeProject,
+    roomBusy, autoRoomName, retitleRoom, createRoom, duplicateRoom, updateRoom, deleteRoom,
     addRoomTodo, setRoomTodoDone, removeRoomTodo, clearDoneRoomTodos,
     setMain, deleteBot, bootstrap, releaseKickoff, greetingOut, holdKickoffAgain, clearSentKickoff, userWrote, userAnswered,
   })

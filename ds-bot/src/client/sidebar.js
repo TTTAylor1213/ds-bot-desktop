@@ -353,6 +353,9 @@ const entrySessionIds = entry => (
 
 function SectionBlock({ section, entries, rowProps, markedUnread, renaming, dropTarget, onDragStart, onDragOverSec, onDropSec }) {
   const { roster, actions, useSessions, useBotCompletions, useSessionStatus, useWork, wide } = rowProps
+  const project = section.workDir !== undefined
+  const save = project ? actions.updateProject : actions.saveSection
+  const menuKind = project ? 'project' : 'section'
   const input = useRef(null)
   useLayoutEffect(() => {
     if (!renaming) return
@@ -416,7 +419,7 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
     || shownEntries.some(entry => markedUnread[entry.item.id] === true && entry !== activeEntry)
   const statusKind = hasAlert ? 'alert' : hasWorking ? 'working' : hasUnread ? 'unread' : null
   const toggle = () => {
-    void Promise.resolve(actions.saveSection({ id: section.id, collapsed: !section.collapsed })).catch(error => actions.reportError(error, 'section'))
+    void Promise.resolve(save({ id: section.id, collapsed: !section.collapsed })).catch(error => actions.reportError(error, menuKind))
   }
   const openSecMenu = (kind, x, y) => actions.openMenu({ kind, id: section.id, x, y })
   if (!wide) {
@@ -429,13 +432,14 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
           type: 'button', className: 'bt-rail-folder', 'aria-label': section.name, title: `${section.name} (${visibleEntries.length})`,
           'aria-current': activeEntry ? 'page' : undefined,
           onClick: toggle,
-          onContextMenu: (event) => { event.preventDefault(); openSecMenu('section', event.clientX, event.clientY) },
+          onContextMenu: (event) => { event.preventDefault(); openSecMenu(menuKind, event.clientX, event.clientY) },
         },
         botsInSec.length > 0 ? h(RoomAvatar, { room: folderRoom, roster, size: 38 }) : h(FolderIcon),
         statusKind ? h('span', { className: `bt-dot${statusKind === 'alert' ? ' bt-dot-wait' : ''}`, style: statusKind === 'working' ? { background: 'var(--bt-green)' } : undefined, 'aria-hidden': true }) : null))
     }
     return h(Fragment, null,
-      h('div', { className: 'bt-rail-sec-div', 'data-sec-id': section.id, title: section.name, onClick: toggle },
+      h('div', { className: 'bt-rail-sec-div', 'data-sec-id': section.id, title: section.name, onClick: toggle,
+        onContextMenu: project ? event => { event.preventDefault(); openSecMenu(menuKind, event.clientX, event.clientY) } : undefined },
         h('span', { className: 'bt-rail-sec-pill', style: section.color ? { background: inkFill(section.color) } : undefined })),
       entries.map(entry => renderSidebarEntry(entry, rowProps, markedUnread)))
   }
@@ -443,11 +447,12 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
     const value = input.current?.value ?? ''
     actions.endSectionRename()
     if (!keep || value.trim() === '' || value.trim() === section.name) return
-    void Promise.resolve(actions.saveSection({ id: section.id, name: value.trim() })).catch(error => actions.reportError(error, 'section-rename'))
+    void Promise.resolve(save({ id: section.id, name: value.trim() })).catch(error => actions.reportError(error, menuKind))
   }
   return h('div', {
     className: 'bt-sec',
     'data-sec-id': section.id,
+    'data-project-id': project ? section.id : undefined,
     'data-collapsed': section.collapsed ? 'true' : 'false',
     'data-drop': dropTarget === section.id ? 'true' : undefined,
     onDragOver: onDragOverSec ? event => onDragOverSec(event, section.id) : undefined,
@@ -456,7 +461,7 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
   renaming
     ? h('div', { className: 'bt-sec-edit' },
         h('input', {
-          ref: input, defaultValue: section.name, maxLength: 32, 'aria-label': t('Rename section'),
+          ref: input, defaultValue: section.name, maxLength: 32, 'aria-label': t(project ? 'Rename project' : 'Rename section'),
           onKeyDown: (event) => {
             if (event.nativeEvent.isComposing) return
             if (event.key === 'Enter') commitRename(true)
@@ -468,12 +473,13 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
         h('button', {
           type: 'button', className: 'bt-sec-head', 'aria-expanded': !section.collapsed,
           onClick: toggle,
-          onDoubleClick: (event) => { event.stopPropagation(); actions.beginSectionRename(section.id) },
-          onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); openSecMenu('section', event.clientX, event.clientY) },
+          onDoubleClick: project ? undefined : (event) => { event.stopPropagation(); actions.beginSectionRename(section.id) },
+          onContextMenu: (event) => { event.preventDefault(); event.stopPropagation(); openSecMenu(menuKind, event.clientX, event.clientY) },
         },
         h('span', { className: 'bt-sec-chev', 'aria-hidden': true }, h(ChevronRightIcon)),
+        project ? h('span', { className: 'bt-sec-project-icon', 'aria-hidden': true }, h(FolderIcon)) : null,
         section.color ? h('span', { className: 'bt-sec-dot', style: { background: inkFill(section.color) }, 'aria-hidden': true }) : null,
-        h('span', { className: 'bt-sec-title' }, section.name),
+        h('span', { className: 'bt-sec-title', title: section.workDir }, section.name),
         h('span', { className: `bt-sec-count${!section.collapsed ? ' bt-sec-count-hide' : ''}` }, visibleEntries.length),
         h('span', { className: 'bt-sec-tail' },
           section.collapsed && botsInSec.length > 0
@@ -486,9 +492,10 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
             : null)),
         h('span', { className: 'bt-sec-acts' },
           h('button', {
-            type: 'button', className: 'bt-sec-act', 'aria-label': t('Add to {name}', { name: section.name }), title: t('Add to {name}', { name: section.name }),
+            type: 'button', className: 'bt-sec-act', 'aria-label': t(project ? 'Create group chat in {name}' : 'Add to {name}', { name: section.name }), title: t(project ? 'Create group chat in {name}' : 'Add to {name}', { name: section.name }),
             onClick: (event) => {
               event.stopPropagation()
+              if (project) { actions.openNewChat('group', null, section.id); return }
               const rect = event.currentTarget.getBoundingClientRect()
               openSecMenu('section-add', rect.left, rect.bottom + 4)
             },
@@ -498,7 +505,7 @@ function SectionBlock({ section, entries, rowProps, markedUnread, renaming, drop
             onClick: (event) => {
               event.stopPropagation()
               const rect = event.currentTarget.getBoundingClientRect()
-              openSecMenu('section', rect.left, rect.bottom + 4)
+              openSecMenu(menuKind, rect.left, rect.bottom + 4)
             },
           }, h(DotsIcon)))),
   h('div', {
@@ -641,20 +648,20 @@ export function TeamSidebar(props) {
     return orderedTeamEntries(roster, id => stamps[id])
   }, [roster, updated])
   const sections = useMemo(() => {
-    const sections = roster.sections ?? []
+    const sections = [...(roster.projects ?? []), ...(roster.sections ?? [])]
     return sectionFolds ? sections.map(section => {
       const collapsed = sectionCollapsed(section, sectionFolds)
       return collapsed === section.collapsed ? section : { ...section, collapsed }
     }) : sections
-  }, [roster.sections, sectionFolds])
+  }, [roster.projects, roster.sections, sectionFolds])
   const sectionSet = useMemo(() => new Set(sections.map(sec => sec.id)), [sections])
   const ungrouped = useMemo(
-    () => order.filter(entry => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
+    () => order.filter(entry => !sectionSet.has(entry.item.projectId ?? entry.item.sectionId)),
     [order, sectionSet],
   )
   const main = roster.byId[roster.mainBotId]
   const glideKey = useMemo(
-    () => `${sections.map(s => `${s.id}:${s.collapsed ? 1 : 0}`).join(',')}|${order.map(entry => `${entry.item.id}:${entry.item.sectionId ?? ''}`).join(',')}`,
+    () => `${sections.map(s => `${s.id}:${s.collapsed ? 1 : 0}`).join(',')}|${order.map(entry => `${entry.item.id}:${entry.item.projectId ?? entry.item.sectionId ?? ''}`).join(',')}`,
     [sections, order],
   )
   useListGlide(listRef, wideContent, glideKey)
@@ -1128,16 +1135,23 @@ export function TeamSidebar(props) {
     document.addEventListener('keydown', onKey, true)
     return () => document.removeEventListener('keydown', onKey, true)
   }, [])
+  const openFolder = props.folderPicker && actions.openProject ? h(props.folderPicker, {
+    project: true, group: true, actions, disabled: Boolean(roster.readOnly),
+    run: pending => pending.catch(error => actions.reportError(error, 'project')),
+    onPick: path => actions.openProject(path).catch(error => actions.reportError(error, 'project')),
+  }) : null
   const top = wideContent
     ? h('div', { className: 'bt-side-top' },
         h('span', { className: 'bt-brand' }, h(BrandName)),
         h(UpdateButton, { useUpdate: props.useUpdate, actions }),
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('Search'), title: t('Search'), onClick: () => actions.openPalette() }, h(SearchIcon)),
         h(InboxEntry, { roster, open: inboxOpen, actions: rowActions }),
+        openFolder,
         h('button', { type: 'button', className: 'bt-round', 'aria-label': t('New…'), title: t('New…'), onClick: () => actions.openNewChat('new') }, h(PlusIcon)),
         h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)))
     : h('div', { className: 'bt-rail-top' },
         h(UpdateButton, { useUpdate: props.useUpdate, actions }),
+        openFolder,
         h('button', { type: 'button', className: 'bt-round bt-side-collapse', 'aria-label': t('Collapse sidebar'), title: t('Collapse sidebar'), onClick: onToggle }, h(SidebarIcon)),
         main ? h(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : bootFailed ? h(BootFailed, { actions }) : h('div', { className: 'bt-hint' }, t('Setting up your Main Bot…')),
         h('span', { className: 'bt-rail-sep', 'aria-hidden': true }))
@@ -1173,14 +1187,14 @@ export function TeamSidebar(props) {
       sections.map(section => h(SectionBlock, {
         key: section.id,
         section,
-        entries: order.filter(entry => entry.item.sectionId === section.id),
+        entries: order.filter(entry => (entry.item.projectId ?? entry.item.sectionId) === section.id),
         rowProps,
         markedUnread,
         renaming: renameSection === section.id,
         dropTarget,
         onDragStart,
-        onDragOverSec,
-        onDropSec,
+        onDragOverSec: section.workDir === undefined ? onDragOverSec : undefined,
+        onDropSec: section.workDir === undefined ? onDropSec : undefined,
       }))),
     foot)
   const hideTitleToggle = props.hideTitleToggle === true
@@ -1727,6 +1741,8 @@ export const SIDEBAR_CSS = `
 .bt-sec-head-wrap:hover .bt-sec-chev{color:var(--bt-ink-2)}
 .bt-sec[data-collapsed=false] .bt-sec-chev{transform:rotate(90deg)}
 .bt-sec-chev svg{width:12px;height:12px}
+.bt-sec-project-icon{display:inline-flex;flex:none;color:var(--bt-ink-3)}
+.bt-sec-project-icon svg{width:13px;height:13px}
 .bt-sec-dot{width:6px;height:6px;border-radius:50%;corner-shape:round;flex:none}
 .bt-sec-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
 .bt-sec-count{font-size:11px;line-height:16px;font-weight:500;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;flex:none}

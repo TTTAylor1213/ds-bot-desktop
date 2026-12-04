@@ -209,6 +209,13 @@ var init_zh = __esm({
       "Back to chat": "返回对话",
       "Back to bottom": "回到底部",
       "New…": "新建",
+      "Rename project": "重命名工程",
+      "Create group chat in {name}": "在 {name} 中新建群聊",
+      "Move to project {name}": "移入工程 {name}",
+      "Remove from project": "移出工程",
+      "Remove project": "移除工程",
+      "Duplicate group chat": "复制群聊",
+      "Project memory": "工程共享记忆",
       "New section": "新建分组",
       "Rename section": "重命名分组",
       "Section color": "分组颜色",
@@ -3894,6 +3901,13 @@ var init_ja = __esm({
       "Back to chat": "チャットに戻る",
       "Back to bottom": "一番下へ戻る",
       "New…": "新規…",
+      "Rename project": "プロジェクト名を変更",
+      "Create group chat in {name}": "{name} にグループチャットを作成",
+      "Move to project {name}": "プロジェクト {name} に移動",
+      "Remove from project": "プロジェクトから外す",
+      "Remove project": "プロジェクトを削除",
+      "Duplicate group chat": "グループチャットを複製",
+      "Project memory": "プロジェクトのメモリ",
       "New section": "新しいセクション",
       "Rename section": "セクション名を変更",
       "Section color": "セクションの色",
@@ -7887,6 +7901,13 @@ var init_ko = __esm({
       "Back to chat": "대화로 돌아가기",
       "Back to bottom": "맨 아래로 이동",
       "New…": "새로 만들기…",
+      "Rename project": "프로젝트 이름 변경",
+      "Create group chat in {name}": "{name}에 그룹 채팅 만들기",
+      "Move to project {name}": "{name} 프로젝트로 이동",
+      "Remove from project": "프로젝트에서 제외",
+      "Remove project": "프로젝트 제거",
+      "Duplicate group chat": "그룹 채팅 복제",
+      "Project memory": "프로젝트 메모리",
       "New section": "새 섹션",
       "Rename section": "섹션 이름 변경",
       "Section color": "섹션 색상",
@@ -11924,6 +11945,13 @@ var init_es = __esm({
       "Back to chat": "Volver al chat",
       "Back to bottom": "Ir al final",
       "New…": "Nuevo…",
+      "Rename project": "Cambiar nombre del proyecto",
+      "Create group chat in {name}": "Crear chat de grupo en {name}",
+      "Move to project {name}": "Mover al proyecto {name}",
+      "Remove from project": "Sacar del proyecto",
+      "Remove project": "Quitar proyecto",
+      "Duplicate group chat": "Duplicar chat de grupo",
+      "Project memory": "Memoria del proyecto",
       "New section": "Nueva sección",
       "Rename section": "Renombrar sección",
       "Section color": "Color de la sección",
@@ -15960,6 +15988,13 @@ var init_fr = __esm({
       "Back to chat": "Retour à la discussion",
       "Back to bottom": "Aller en bas",
       "New…": "Nouveau…",
+      "Rename project": "Renommer le projet",
+      "Create group chat in {name}": "Créer un groupe dans {name}",
+      "Move to project {name}": "Déplacer vers le projet {name}",
+      "Remove from project": "Retirer du projet",
+      "Remove project": "Retirer le projet",
+      "Duplicate group chat": "Dupliquer le groupe",
+      "Project memory": "Mémoire du projet",
       "New section": "Nouvelle section",
       "Rename section": "Renommer la section",
       "Section color": "Couleur de la section",
@@ -19953,6 +19988,13 @@ var init_de = __esm({
       "Back to chat": "Zurück zum Chat",
       "Back to bottom": "Nach unten scrollen",
       "New…": "Neu…",
+      "Rename project": "Projekt umbenennen",
+      "Create group chat in {name}": "Gruppenchat in {name} erstellen",
+      "Move to project {name}": "In Projekt {name} verschieben",
+      "Remove from project": "Aus Projekt entfernen",
+      "Remove project": "Projekt entfernen",
+      "Duplicate group chat": "Gruppenchat duplizieren",
+      "Project memory": "Projektgedächtnis",
       "New section": "Neuer Abschnitt",
       "Rename section": "Abschnitt umbenennen",
       "Section color": "Abschnittsfarbe",
@@ -24402,6 +24444,7 @@ function shareByIdList(nextList, prevList, prevById) {
 var SHARED_ROSTER_FIELDS = [
   "mainBotIds",
   "sections",
+  "projects",
   "prefs",
   "models",
   "exchangeTurns",
@@ -24477,6 +24520,7 @@ function indexRoster(value, prev = null) {
     rooms,
     agents,
     sections: value.sections ?? [],
+    projects: value.projects ?? [],
     byId,
     roomsById,
     agentsById,
@@ -32332,7 +32376,11 @@ function sectionFoldWrites() {
   };
 }
 function teamActions({ call: call2, after, partFor, roster, ui, live, cards, heldCards, turnClock, panelFolded, questionDrafts, foldWrites }) {
-  const memoryOf = (id) => roster.getSnapshot().roomsById[id] ? { roomId: id } : { botId: id };
+  const memoryOf = (id) => {
+    const snap = roster.getSnapshot();
+    if (snap.projects?.some((project) => project.id === id)) return { projectId: id };
+    return snap.roomsById[id] ? { roomId: id } : { botId: id };
+  };
   const subjectOf = (snap, id) => snap.byId?.[id]?.id ?? snap.roomsById?.[id]?.id ?? id;
   let pastes = 0;
   const pasteState = (state, sessionId, blocks2) => ({ ...state, paste: { ...state.paste, [sessionId]: blocks2 } });
@@ -32396,12 +32444,12 @@ function teamActions({ call: call2, after, partFor, roster, ui, live, cards, hel
   };
   return {
     // The pane starts at the rail's edge, so a floating drawer would stick out from under it.
-    openNewChat: (mode, sectionId = null) => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, inbox: false, inboxTarget: null, menu: null, palette: null, leftDrawer: false }));
+    openNewChat: (mode, sectionId = null, projectId = null) => {
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), newChat: mode, newChatSection: sectionId ?? null, newChatProject: projectId, inbox: false, inboxTarget: null, menu: null, palette: null, leftDrawer: false }));
     },
     // The inbox page sits over the conversation column like New chat (inbox.js).
     openInbox: () => {
-      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, newChat: null, newChatSection: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
+      ui.set((state) => ({ ...state, ...clearShortcutsPatch(state), inbox: true, inboxTarget: null, newChat: null, newChatSection: null, newChatProject: null, exchange: null, menu: null, palette: null, groupSearch: null, leftDrawer: false }));
     },
     closeInbox: () => {
       ui.set((state) => state.inbox ? { ...state, inbox: false, inboxTarget: null } : state);
@@ -32596,6 +32644,9 @@ function teamActions({ call: call2, after, partFor, roster, ui, live, cards, hel
     saveSection,
     reorderSections: (ids) => after(call2("section-order", { ids })),
     deleteSection: (id) => after(call2("section-delete", { id })),
+    openProject: (path2) => after(call2("project-open", { path: path2 })),
+    updateProject: (patch) => after(call2("project-update", patch)),
+    removeProject: (id) => after(call2("project-remove", { id })),
     beginSectionRename: (id) => ui.set((state) => ({ ...state, renameSection: id })),
     endSectionRename: () => ui.set((state) => state.renameSection ? { ...state, renameSection: null } : state),
     deleteRoom: (id) => after(call2("delete-room", { id })),
@@ -32606,7 +32657,7 @@ function teamActions({ call: call2, after, partFor, roster, ui, live, cards, hel
       ui.set((state) => state.menu ? { ...state, menu: null } : state);
     },
     closeNewChat: () => {
-      ui.set((state) => state.newChat || state.newChatSection ? { ...state, newChat: null, newChatSection: null } : state);
+      ui.set((state) => state.newChat ? { ...state, newChat: null, newChatSection: null, newChatProject: null } : state);
     },
     closeExchange: () => {
       ui.set((state) => state.exchange ? { ...state, exchange: null } : state);
@@ -32618,6 +32669,7 @@ function teamActions({ call: call2, after, partFor, roster, ui, live, cards, hel
           ...state,
           newChat: null,
           newChatSection: null,
+          newChatProject: null,
           exchange: null,
           inbox: false,
           details: keepPanel ? state.details : null,
@@ -32631,6 +32683,7 @@ function teamActions({ call: call2, after, partFor, roster, ui, live, cards, hel
     importAvatars: (items) => call2("avatar-import", { items }),
     deleteAvatar: (id) => call2("avatar-delete", { id }),
     createRoom: (members, options = {}) => after(call2("create-room", { members, ...options })),
+    duplicateRoom: (id) => after(call2("duplicate-room", { id })),
     updateBot: (id, patch) => after(call2("update-bot", { id, ...patch })),
     // Give up one wait the Bot has on a hand-off that will not come back.
     abandonWork: (id) => after(call2("abandon-work", { id })),
@@ -46440,6 +46493,7 @@ function FolderMenu({
   maxExtra = MAX_EXTRA_DIRS,
   group = false,
   team = false,
+  project = false,
   multiple = false,
   actions,
   run: run2,
@@ -46789,7 +46843,7 @@ function FolderMenu({
     "div",
     { key: "list", className: "bt-folder-view" },
     modeBar,
-    team ? null : (0, import_react28.createElement)(
+    team || project ? null : (0, import_react28.createElement)(
       "button",
       {
         type: "button",
@@ -46970,6 +47024,7 @@ function FolderMenu({
   const triggerName = committedExtraCount > 0 ? `${committedSel.workDir ? folderName(committedSel.workDir) : fallback} +${committedExtraCount}` : committedSel.workDir ? folderName(committedSel.workDir) : fallback;
   const triggerSub = committedExtraCount > 0 ? committedExtras.map(folderName).join(", ") : committedSel.workDir || null;
   const triggerTitle = committedExtraCount > 0 ? [committedSel.workDir || info?.team || fallback, ...committedExtras].join("\n") : committedSel.workDir || (!group && !team ? info?.team : void 0) || void 0;
+  const triggerLabel = project ? t("Open folder") : team ? t("Team workspace: {folder}", { folder: value ?? "" }) : t("Working folder: {folder}", { folder: triggerName });
   return (0, import_react28.createElement)(
     import_react28.Fragment,
     null,
@@ -46978,22 +47033,26 @@ function FolderMenu({
       {
         ref: button,
         type: "button",
-        className: "bt-model-trigger bt-folder-trigger",
+        className: project ? "bt-round" : "bt-model-trigger bt-folder-trigger",
         "data-wide": wide || void 0,
         "aria-haspopup": "menu",
         "aria-expanded": isOpen,
-        "aria-label": team ? t("Team workspace: {folder}", { folder: value ?? "" }) : t("Working folder: {folder}", { folder: triggerName }),
-        title: triggerTitle,
+        "aria-label": triggerLabel,
+        title: project ? triggerLabel : triggerTitle,
         onClick: toggle,
         disabled
       },
-      (0, import_react28.createElement)(
-        "span",
-        { className: "bt-model-copy" },
-        (0, import_react28.createElement)("span", { className: "bt-model-name" }, triggerName),
-        triggerSub ? (0, import_react28.createElement)("span", { className: "bt-model-provider" }, triggerSub) : null
-      ),
-      (0, import_react28.createElement)(Caret)
+      project ? (0, import_react28.createElement)(FolderIcon) : (0, import_react28.createElement)(
+        import_react28.Fragment,
+        null,
+        (0, import_react28.createElement)(
+          "span",
+          { className: "bt-model-copy" },
+          (0, import_react28.createElement)("span", { className: "bt-model-name" }, triggerName),
+          triggerSub ? (0, import_react28.createElement)("span", { className: "bt-model-provider" }, triggerSub) : null
+        ),
+        (0, import_react28.createElement)(Caret)
+      )
     ),
     shownPlace ? (0, import_react_dom4.createPortal)((0, import_react28.createElement)(
       "div",
@@ -48310,8 +48369,8 @@ function Summary({ owner, view, regenerate }) {
       "div",
       { className: "bt-mem-empty" },
       (0, import_react32.createElement)("div", { className: "bt-mem-empty-mark" }, (0, import_react32.createElement)(MemoryIcon)),
-      (0, import_react32.createElement)("div", { className: "bt-mem-empty-title" }, owner.group ? t("Nothing is saved for this group yet") : t("{name} has not saved anything yet", { name: owner.name })),
-      (0, import_react32.createElement)("div", { className: "bt-mem-empty-text" }, owner.group ? t("A group keeps the decisions, rules, and facts its work needs, for its members to read here. Tell it below, or in the group.") : t("Bots keep lasting preferences, decisions, and what you ask them to remember. Tell {name} below, or in its chat.", { name: owner.name }))
+      (0, import_react32.createElement)("div", { className: "bt-mem-empty-title" }, owner.project ? t("Nothing saved yet") : owner.group ? t("Nothing is saved for this group yet") : t("{name} has not saved anything yet", { name: owner.name })),
+      owner.project ? null : (0, import_react32.createElement)("div", { className: "bt-mem-empty-text" }, owner.group ? t("A group keeps the decisions, rules, and facts its work needs, for its members to read here. Tell it below, or in the group.") : t("Bots keep lasting preferences, decisions, and what you ask them to remember. Tell {name} below, or in its chat.", { name: owner.name }))
     );
   }
   const failed = view.error && !view.summarizing ? (0, import_react32.createElement)(
@@ -48441,7 +48500,7 @@ function TidyNote({ tidy, undo }) {
 }
 function Entries({ owner, view, remove, pin, layer, openMove, undoTidy }) {
   const groups = groupEntries(view.entries);
-  const sections = owner.group ? [{ scope: "group", title: t("Group memory"), hint: t("Only its members read it"), size: view.sizes.group }] : [
+  const sections = owner.project ? [{ scope: "project", title: t("Project memory"), size: view.sizes.project }] : owner.group ? [{ scope: "group", title: t("Group memory"), hint: t("Only its members read it"), size: view.sizes.group }] : [
     { scope: "own", title: t("{name}'s memory", { name: owner.name }), size: view.sizes.own },
     { scope: "team", title: t("Team memory"), hint: t("Every Bot reads it"), size: view.sizes.team }
   ];
@@ -55917,6 +55976,9 @@ function renderSidebarEntry(entry, rowProps, markedUnread, onDragStart) {
 var entrySessionIds = (entry) => entry.kind === "bot" ? [currentPart(entry.item)] : entry.kind === "room" ? [entry.item.sessionId ?? entry.item.id] : entry.item.sessions ?? [];
 function SectionBlock({ section, entries: entries2, rowProps, markedUnread, renaming, dropTarget, onDragStart, onDragOverSec, onDropSec }) {
   const { roster, actions, useSessions, useBotCompletions, useSessionStatus, useWork, wide } = rowProps;
+  const project = section.workDir !== void 0;
+  const save = project ? actions.updateProject : actions.saveSection;
+  const menuKind = project ? "project" : "section";
   const input = (0, import_react46.useRef)(null);
   (0, import_react46.useLayoutEffect)(() => {
     if (!renaming) return;
@@ -55976,7 +56038,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
   const hasUnread = hasBotUnread || parsedStatuses.some(([id, , unread]) => unread === 1 && id !== activeSession) || shownEntries.some((entry) => markedUnread[entry.item.id] === true && entry !== activeEntry);
   const statusKind = hasAlert ? "alert" : hasWorking ? "working" : hasUnread ? "unread" : null;
   const toggle = () => {
-    void Promise.resolve(actions.saveSection({ id: section.id, collapsed: !section.collapsed })).catch((error) => actions.reportError(error, "section"));
+    void Promise.resolve(save({ id: section.id, collapsed: !section.collapsed })).catch((error) => actions.reportError(error, menuKind));
   };
   const openSecMenu = (kind, x, y) => actions.openMenu({ kind, id: section.id, x, y });
   if (!wide) {
@@ -56001,7 +56063,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
             onClick: toggle,
             onContextMenu: (event) => {
               event.preventDefault();
-              openSecMenu("section", event.clientX, event.clientY);
+              openSecMenu(menuKind, event.clientX, event.clientY);
             }
           },
           botsInSec.length > 0 ? (0, import_react46.createElement)(RoomAvatar, { room: folderRoom, roster, size: 38 }) : (0, import_react46.createElement)(FolderIcon),
@@ -56014,7 +56076,16 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
       null,
       (0, import_react46.createElement)(
         "div",
-        { className: "bt-rail-sec-div", "data-sec-id": section.id, title: section.name, onClick: toggle },
+        {
+          className: "bt-rail-sec-div",
+          "data-sec-id": section.id,
+          title: section.name,
+          onClick: toggle,
+          onContextMenu: project ? (event) => {
+            event.preventDefault();
+            openSecMenu(menuKind, event.clientX, event.clientY);
+          } : void 0
+        },
         (0, import_react46.createElement)("span", { className: "bt-rail-sec-pill", style: section.color ? { background: inkFill(section.color) } : void 0 })
       ),
       entries2.map((entry) => renderSidebarEntry(entry, rowProps, markedUnread))
@@ -56024,13 +56095,14 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
     const value = input.current?.value ?? "";
     actions.endSectionRename();
     if (!keep || value.trim() === "" || value.trim() === section.name) return;
-    void Promise.resolve(actions.saveSection({ id: section.id, name: value.trim() })).catch((error) => actions.reportError(error, "section-rename"));
+    void Promise.resolve(save({ id: section.id, name: value.trim() })).catch((error) => actions.reportError(error, menuKind));
   };
   return (0, import_react46.createElement)(
     "div",
     {
       className: "bt-sec",
       "data-sec-id": section.id,
+      "data-project-id": project ? section.id : void 0,
       "data-collapsed": section.collapsed ? "true" : "false",
       "data-drop": dropTarget === section.id ? "true" : void 0,
       onDragOver: onDragOverSec ? (event) => onDragOverSec(event, section.id) : void 0,
@@ -56043,7 +56115,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
         ref: input,
         defaultValue: section.name,
         maxLength: 32,
-        "aria-label": t("Rename section"),
+        "aria-label": t(project ? "Rename project" : "Rename section"),
         onKeyDown: (event) => {
           if (event.nativeEvent.isComposing) return;
           if (event.key === "Enter") commitRename(true);
@@ -56061,19 +56133,20 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
           className: "bt-sec-head",
           "aria-expanded": !section.collapsed,
           onClick: toggle,
-          onDoubleClick: (event) => {
+          onDoubleClick: project ? void 0 : (event) => {
             event.stopPropagation();
             actions.beginSectionRename(section.id);
           },
           onContextMenu: (event) => {
             event.preventDefault();
             event.stopPropagation();
-            openSecMenu("section", event.clientX, event.clientY);
+            openSecMenu(menuKind, event.clientX, event.clientY);
           }
         },
         (0, import_react46.createElement)("span", { className: "bt-sec-chev", "aria-hidden": true }, (0, import_react46.createElement)(ChevronRightIcon)),
+        project ? (0, import_react46.createElement)("span", { className: "bt-sec-project-icon", "aria-hidden": true }, (0, import_react46.createElement)(FolderIcon)) : null,
         section.color ? (0, import_react46.createElement)("span", { className: "bt-sec-dot", style: { background: inkFill(section.color) }, "aria-hidden": true }) : null,
-        (0, import_react46.createElement)("span", { className: "bt-sec-title" }, section.name),
+        (0, import_react46.createElement)("span", { className: "bt-sec-title", title: section.workDir }, section.name),
         (0, import_react46.createElement)("span", { className: `bt-sec-count${!section.collapsed ? " bt-sec-count-hide" : ""}` }, visibleEntries.length),
         (0, import_react46.createElement)(
           "span",
@@ -56093,10 +56166,14 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
         (0, import_react46.createElement)("button", {
           type: "button",
           className: "bt-sec-act",
-          "aria-label": t("Add to {name}", { name: section.name }),
-          title: t("Add to {name}", { name: section.name }),
+          "aria-label": t(project ? "Create group chat in {name}" : "Add to {name}", { name: section.name }),
+          title: t(project ? "Create group chat in {name}" : "Add to {name}", { name: section.name }),
           onClick: (event) => {
             event.stopPropagation();
+            if (project) {
+              actions.openNewChat("group", null, section.id);
+              return;
+            }
             const rect = event.currentTarget.getBoundingClientRect();
             openSecMenu("section-add", rect.left, rect.bottom + 4);
           }
@@ -56109,7 +56186,7 @@ function SectionBlock({ section, entries: entries2, rowProps, markedUnread, rena
           onClick: (event) => {
             event.stopPropagation();
             const rect = event.currentTarget.getBoundingClientRect();
-            openSecMenu("section", rect.left, rect.bottom + 4);
+            openSecMenu(menuKind, rect.left, rect.bottom + 4);
           }
         }, (0, import_react46.createElement)(DotsIcon))
       )
@@ -56244,20 +56321,20 @@ function TeamSidebar(props) {
     return orderedTeamEntries(roster, (id) => stamps[id]);
   }, [roster, updated]);
   const sections = (0, import_react46.useMemo)(() => {
-    const sections2 = roster.sections ?? [];
+    const sections2 = [...roster.projects ?? [], ...roster.sections ?? []];
     return sectionFolds ? sections2.map((section) => {
       const collapsed = sectionCollapsed(section, sectionFolds);
       return collapsed === section.collapsed ? section : { ...section, collapsed };
     }) : sections2;
-  }, [roster.sections, sectionFolds]);
+  }, [roster.projects, roster.sections, sectionFolds]);
   const sectionSet = (0, import_react46.useMemo)(() => new Set(sections.map((sec) => sec.id)), [sections]);
   const ungrouped = (0, import_react46.useMemo)(
-    () => order.filter((entry) => !entry.item.sectionId || !sectionSet.has(entry.item.sectionId)),
+    () => order.filter((entry) => !sectionSet.has(entry.item.projectId ?? entry.item.sectionId)),
     [order, sectionSet]
   );
   const main = roster.byId[roster.mainBotId];
   const glideKey = (0, import_react46.useMemo)(
-    () => `${sections.map((s) => `${s.id}:${s.collapsed ? 1 : 0}`).join(",")}|${order.map((entry) => `${entry.item.id}:${entry.item.sectionId ?? ""}`).join(",")}`,
+    () => `${sections.map((s) => `${s.id}:${s.collapsed ? 1 : 0}`).join(",")}|${order.map((entry) => `${entry.item.id}:${entry.item.projectId ?? entry.item.sectionId ?? ""}`).join(",")}`,
     [sections, order]
   );
   useListGlide(listRef, wideContent, glideKey);
@@ -56694,6 +56771,14 @@ function TeamSidebar(props) {
     document.addEventListener("keydown", onKey, true);
     return () => document.removeEventListener("keydown", onKey, true);
   }, []);
+  const openFolder = props.folderPicker && actions.openProject ? (0, import_react46.createElement)(props.folderPicker, {
+    project: true,
+    group: true,
+    actions,
+    disabled: Boolean(roster.readOnly),
+    run: (pending) => pending.catch((error) => actions.reportError(error, "project")),
+    onPick: (path2) => actions.openProject(path2).catch((error) => actions.reportError(error, "project"))
+  }) : null;
   const top = wideContent ? (0, import_react46.createElement)(
     "div",
     { className: "bt-side-top" },
@@ -56701,12 +56786,14 @@ function TeamSidebar(props) {
     (0, import_react46.createElement)(UpdateButton, { useUpdate: props.useUpdate, actions }),
     (0, import_react46.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("Search"), title: t("Search"), onClick: () => actions.openPalette() }, (0, import_react46.createElement)(SearchIcon)),
     (0, import_react46.createElement)(InboxEntry, { roster, open: inboxOpen, actions: rowActions }),
+    openFolder,
     (0, import_react46.createElement)("button", { type: "button", className: "bt-round", "aria-label": t("New…"), title: t("New…"), onClick: () => actions.openNewChat("new") }, (0, import_react46.createElement)(PlusIcon)),
     (0, import_react46.createElement)("button", { type: "button", className: "bt-round bt-side-collapse", "aria-label": t("Collapse sidebar"), title: t("Collapse sidebar"), onClick: onToggle }, (0, import_react46.createElement)(SidebarIcon))
   ) : (0, import_react46.createElement)(
     "div",
     { className: "bt-rail-top" },
     (0, import_react46.createElement)(UpdateButton, { useUpdate: props.useUpdate, actions }),
+    openFolder,
     (0, import_react46.createElement)("button", { type: "button", className: "bt-round bt-side-collapse", "aria-label": t("Collapse sidebar"), title: t("Collapse sidebar"), onClick: onToggle }, (0, import_react46.createElement)(SidebarIcon)),
     main ? (0, import_react46.createElement)(BotRow, { ...rowProps, bot: main, marked: markedUnread[main.id] === true }) : roster.ready ? null : bootFailed ? (0, import_react46.createElement)(BootFailed, { actions }) : (0, import_react46.createElement)("div", { className: "bt-hint" }, t("Setting up your Main Bot…")),
     (0, import_react46.createElement)("span", { className: "bt-rail-sep", "aria-hidden": true })
@@ -56752,14 +56839,14 @@ function TeamSidebar(props) {
       sections.map((section) => (0, import_react46.createElement)(SectionBlock, {
         key: section.id,
         section,
-        entries: order.filter((entry) => entry.item.sectionId === section.id),
+        entries: order.filter((entry) => (entry.item.projectId ?? entry.item.sectionId) === section.id),
         rowProps,
         markedUnread,
         renaming: renameSection === section.id,
         dropTarget,
         onDragStart,
-        onDragOverSec,
-        onDropSec
+        onDragOverSec: section.workDir === void 0 ? onDragOverSec : void 0,
+        onDropSec: section.workDir === void 0 ? onDropSec : void 0
       }))
     ),
     foot
@@ -57310,6 +57397,8 @@ var SIDEBAR_CSS = `
 .bt-sec-head-wrap:hover .bt-sec-chev{color:var(--bt-ink-2)}
 .bt-sec[data-collapsed=false] .bt-sec-chev{transform:rotate(90deg)}
 .bt-sec-chev svg{width:12px;height:12px}
+.bt-sec-project-icon{display:inline-flex;flex:none;color:var(--bt-ink-3)}
+.bt-sec-project-icon svg{width:13px;height:13px}
 .bt-sec-dot{width:6px;height:6px;border-radius:50%;corner-shape:round;flex:none}
 .bt-sec-title{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:0 1 auto}
 .bt-sec-count{font-size:11px;line-height:16px;font-weight:500;color:var(--bt-ink-3);font-variant-numeric:tabular-nums;flex:none}
@@ -79906,7 +79995,8 @@ var PASTE_CSS = `
 
 // src/client/new-chat.js
 var import_react94 = require("react");
-function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
+function NewChat({ mode, sectionId = null, projectId = null, paneLeft, roster, actions }) {
+  const project = roster.projects?.find((entry) => entry.id === projectId);
   const [query, setQuery] = (0, import_react94.useState)("");
   const [picked, setPicked] = (0, import_react94.useState)([]);
   const [group, setGroup] = (0, import_react94.useState)(mode === "group");
@@ -79973,6 +80063,12 @@ function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
     setDraft({ name: query.trim() !== "" && !exact ? query.trim() : "", fromList: true, sectionId });
   };
   const created = (bot) => {
+    if (projectId && group) {
+      setDraft(null);
+      if (choosingAdmin) chooseAdmin(bot);
+      else pick2(bot);
+      return;
+    }
     close();
     actions.openSession(bot.id);
     actions.showDetails(bot.id, "settings");
@@ -79980,7 +80076,8 @@ function NewChat({ mode, sectionId = null, paneLeft, roster, actions }) {
   const makeGroup = async () => {
     if (admin === null || picked.length === 0) return;
     const text = draftText().trim();
-    const room2 = await actions.createRoom([admin, ...picked], { admin, ...sectionId ? { sectionId } : {}, ...text ? {} : { greet: true } });
+    const location2 = projectId ? { projectId } : sectionId ? { sectionId } : {};
+    const room2 = await actions.createRoom([admin, ...picked], { admin, ...location2, ...text ? {} : { greet: true } });
     if (text) await actions.send(room2.id, text);
     actions.openSession(room2.id);
     close();
@@ -80046,7 +80143,7 @@ ${listed}`, { axis: "y", ...QUICK_EDGES });
         roster,
         actions,
         start: draft,
-        brief: draftText().trim(),
+        brief: projectId ? "" : draftText().trim(),
         canGoBack: draft.fromList,
         onBack: draft.fromList ? () => {
           setDraft(null);
@@ -80075,7 +80172,7 @@ ${listed}`, { axis: "y", ...QUICK_EDGES });
         (0, import_react94.createElement)(
           "div",
           { className: "bt-to" },
-          (0, import_react94.createElement)("span", { className: "bt-to-label" }, t("To:")),
+          (0, import_react94.createElement)("span", { className: "bt-to-label", title: project?.workDir }, project?.name ?? t("To:")),
           adminBot ? (0, import_react94.createElement)(
             "span",
             { key: adminBot.id, className: "bt-token bt-token-admin", title: t("Admin") },
@@ -82001,7 +82098,7 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
     if (!box) return;
     setPlace({ left: Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(menu.y, viewBottom() - box.height - 8)) });
   }, [menu.x, menu.y, tick]);
-  const isSpecial = menu.kind === "agent" || menu.kind === "agent-session" || menu.kind === "section" || menu.kind === "section-add";
+  const isSpecial = menu.kind === "agent" || menu.kind === "agent-session" || menu.kind === "section" || menu.kind === "section-add" || menu.kind === "project";
   const bot = isSpecial ? void 0 : roster.byId[menu.id];
   const room2 = isSpecial ? void 0 : roster.roomsById[menu.id];
   const useReadWork = useWork ?? useNullWork2;
@@ -82014,7 +82111,7 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
     return null;
   });
   if (menu.kind === "agent" || menu.kind === "agent-session") return (0, import_react100.createElement)(AgentMenu, { menu, roster, actions, leaving });
-  if (menu.kind === "section" || menu.kind === "section-add") return (0, import_react100.createElement)(SectionMenu, { menu, roster, actions, leaving });
+  if (menu.kind === "section" || menu.kind === "section-add" || menu.kind === "project") return (0, import_react100.createElement)(SectionMenu, { menu, roster, actions, leaving });
   const entry = bot ?? room2;
   if (entry === void 0) return null;
   const isMainBot = isMainOf(roster, menu.id);
@@ -82029,11 +82126,23 @@ function ContextMenu({ menu, roster, actions, useWork, useSessions, leaving = fa
       [isMuted(entry.id) ? t("Unmute notifications") : t("Mute notifications"), UnreadIcon, () => toggleMuted(entry.id)]
     ],
     isTile ? [] : sectionMoveItems(entry, roster, actions),
+    room2 ? [
+      ...(roster.projects ?? []).filter((project) => project.id !== room2.projectId).map((project) => [
+        t("Move to project {name}", { name: project.name }),
+        FolderIcon,
+        () => actions.updateRoom(room2.id, { projectId: project.id })
+      ]),
+      room2.projectId ? [t("Remove from project"), FolderIcon, () => actions.updateRoom(room2.id, { projectId: null })] : null
+    ] : [],
     [
       bot ? [t("Rename Bot"), PencilIcon, () => actions.renameBot(bot.id)] : null,
       bot ? [t("Edit Bot"), GearIcon, () => actions.openSettings("bots", bot.id)] : null,
       room2 ? [t("Group settings"), GearIcon, () => actions.openSettings("groups", room2.id)] : null,
       room2 ? [t("Rename group"), PencilIcon, () => actions.renameBot(room2.id)] : null,
+      room2 ? [t("Duplicate group chat"), DuplicateIcon, async () => {
+        const copy2 = await actions.duplicateRoom(room2.id);
+        actions.openSession(copy2.id);
+      }] : null,
       bot && !isPrivate ? [t("Duplicate"), DuplicateIcon, async () => {
         const copy2 = await actions.duplicateBot(bot.id);
         actions.openSession(copy2.id);
@@ -82097,10 +82206,32 @@ function SectionMenu({ menu, roster, actions, leaving }) {
     if (!box) return;
     setPlace({ left: Math.max(8, Math.min(menu.x, window.innerWidth - box.width - 8)), top: Math.max(8, Math.min(menu.y, viewBottom() - box.height - 8)) });
   }, [menu.x, menu.y, tick]);
-  const sections = roster.sections ?? [];
+  const project = menu.kind === "project";
+  const sections = (project ? roster.projects : roster.sections) ?? [];
   const index = sections.findIndex((sec2) => sec2.id === menu.id);
   const sec = sections[index];
   if (sec === void 0) return null;
+  if (project) {
+    const items = [
+      [t("Rename project"), PencilIcon, () => actions.beginSectionRename(sec.id)],
+      [t("Create group chat"), PlusIcon, () => actions.openNewChat("group", null, sec.id)],
+      [t("Project memory"), MemoryIcon, () => actions.openMemory(sec.id)],
+      [t("Remove project"), TrashIcon, () => actions.removeProject(sec.id)]
+    ];
+    return (0, import_react100.createElement)(
+      "div",
+      { ref, className: "bt-menu", role: "menu", "aria-label": t("{name} actions", { name: sec.name }), style: place, "data-leaving": leaving || void 0 },
+      items.map(([label, Icon, run2]) => (0, import_react100.createElement)("button", {
+        key: label,
+        type: "button",
+        role: "menuitem",
+        onClick: () => {
+          actions.closeMenu();
+          void Promise.resolve(run2()).catch((error) => actions.reportError(error, "project"));
+        }
+      }, (0, import_react100.createElement)(Icon), (0, import_react100.createElement)("span", { className: "bt-menu-label" }, label)))
+    );
+  }
   if (menu.kind === "section-add") {
     const candidates = [
       ...roster.bots.filter((bot) => bot.id !== roster.mainBotId && !bot.hidden).map((bot) => ({ kind: "bot", item: bot })),
@@ -84664,6 +84795,8 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
   const shellHeld = useReadSettingsShellHeld((value) => value);
   const [settings, settingsLeaving] = useLinger(shellHeld ? null : ui.settings, DIALOG_EXIT_MS2);
   const memoryOwner = (id) => {
+    const project = roster.projects?.find((entry) => entry.id === id);
+    if (project) return { id, name: project.name, project: true };
     const bot = roster.byId[id];
     if (bot) return { id: bot.id, name: bot.name };
     const room2 = roster.roomsById[id];
@@ -84796,10 +84929,10 @@ function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useActivity
     }, (0, import_react_dom18.createPortal)((0, import_react106.createElement)(BotPanel, { pane, leaving: shown === null, covered: coversConversation(ui), room: layout.room, overlay: layout.panel === "overlay", roster, actions, useSessions, useSessionStatus, useActivity, useWork, useComputer, useBrowserTabs, useBrowserPages, useBrowserHolds, workspace }), document.body)) : null,
     ui.newChat ? (0, import_react106.createElement)(OverlayBoundary, {
       name: "new-chat",
-      reset: `${ui.newChat}:${ui.newChatSection ?? ""}`,
+      reset: `${ui.newChat}:${ui.newChatProject ?? ui.newChatSection ?? ""}`,
       onDismiss: () => (actions.closeNewChat ?? actions.closeOverlay)?.(),
       actions
-    }, (0, import_react_dom18.createPortal)((0, import_react106.createElement)(NewChat, { key: `${ui.newChat}:${ui.newChatSection ?? ""}`, mode: ui.newChat, sectionId: ui.newChatSection ?? null, paneLeft: layout.column, roster, actions }), document.body)) : null,
+    }, (0, import_react_dom18.createPortal)((0, import_react106.createElement)(NewChat, { key: `${ui.newChat}:${ui.newChatProject ?? ui.newChatSection ?? ""}`, mode: ui.newChat, sectionId: ui.newChatSection, projectId: ui.newChatProject, paneLeft: layout.column, roster, actions }), document.body)) : null,
     ui.inbox === true && !ui.newChat ? (0, import_react106.createElement)(OverlayBoundary, {
       name: "inbox",
       reset: "inbox",
@@ -87088,7 +87221,7 @@ ${rules.join("\n")}` : rules.join("\n");
     () => installFrameWatch(frame3),
     () => installFrameSync(),
     () => installTheme(),
-    () => shadow("sidebar.workspaces", { priority: BOT_PRIORITY, inject: () => ({ actions, hooks: { ...face().hooks, botCompletions } }) }, TeamSidebar),
+    () => shadow("sidebar.workspaces", { priority: BOT_PRIORITY, inject: () => ({ actions, folderPicker: FolderMenu, hooks: { ...face().hooks, botCompletions } }) }, TeamSidebar),
     () => shadow("sidebar.brand.mark", { priority: BOT_PRIORITY }, BrandMark),
     () => shadow("sidebar.brand.name", { priority: BOT_PRIORITY }, BrandName),
     () => shadow("sidebar.footer.action", { id: "bot-account", order: -200, inject: face }, FooterAccount),

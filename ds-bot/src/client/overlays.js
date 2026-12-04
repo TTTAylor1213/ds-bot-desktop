@@ -72,6 +72,8 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
   const [settings, settingsLeaving] = useLinger(shellHeld ? null : ui.settings, DIALOG_EXIT_MS)
   // The memory dialog shows a Bot's memory or a group chat's.
   const memoryOwner = (id) => {
+    const project = roster.projects?.find(entry => entry.id === id)
+    if (project) return { id, name: project.name, project: true }
     const bot = roster.byId[id]
     if (bot) return { id: bot.id, name: bot.name }
     const room = roster.roomsById[id]
@@ -221,9 +223,9 @@ export function Overlays({ useRoster, useUi, useSessions, useSessionStatus, useA
       onDismiss: () => actions.closePanel?.(), actions,
     }, createPortal(h(BotPanel, { pane, leaving: shown === null, covered: coversConversation(ui), room: layout.room, overlay: layout.panel === 'overlay', roster, actions, useSessions, useSessionStatus, useActivity, useWork, useComputer, useBrowserTabs, useBrowserPages, useBrowserHolds, workspace }), document.body)) : null,
     ui.newChat ? h(OverlayBoundary, {
-      name: 'new-chat', reset: `${ui.newChat}:${ui.newChatSection ?? ''}`,
+      name: 'new-chat', reset: `${ui.newChat}:${ui.newChatProject ?? ui.newChatSection ?? ''}`,
       onDismiss: () => (actions.closeNewChat ?? actions.closeOverlay)?.(), actions,
-    }, createPortal(h(NewChat, { key: `${ui.newChat}:${ui.newChatSection ?? ''}`, mode: ui.newChat, sectionId: ui.newChatSection ?? null, paneLeft: layout.column, roster, actions }), document.body)) : null,
+    }, createPortal(h(NewChat, { key: `${ui.newChat}:${ui.newChatProject ?? ui.newChatSection ?? ''}`, mode: ui.newChat, sectionId: ui.newChatSection, projectId: ui.newChatProject, paneLeft: layout.column, roster, actions }), document.body)) : null,
     ui.inbox === true && !ui.newChat ? h(OverlayBoundary, {
       name: 'inbox', reset: 'inbox',
       onDismiss: () => actions.closeInbox?.(), actions,
