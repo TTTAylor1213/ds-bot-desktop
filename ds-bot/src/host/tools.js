@@ -288,7 +288,7 @@ export function install(rt) {
 
   rt.teamTools.push(defineTool({
     name: 'list_bots',
-    description: 'List every Bot on the user\'s team with its role, what it does and what it is doing right now, and the group chats you can see. Give bot or group to list only that Bot or that group\'s members; with both, the Bot must be in the group.',
+    description: 'List every Bot on the user\'s team with its role, what it does and what it is doing right now, and the group chats you can see. Give bot or group to list only that Bot or that group\'s members; with both, the Bot must be in the group. A Main Bot in its own chat can call without filters to also list projects and their projectId values.',
     parameters: {
       bot: { type: 'string', description: 'Exact name of one Bot to list, with the group chats you can see that it is in' },
       group: { type: 'string', description: 'Exact group chat name: list only its members and that group' },
@@ -300,13 +300,19 @@ export function install(rt) {
       if (Object.keys(state.bots).length === 0) return 'No Bots yet.'
       const { bots, rooms, none, error } = listScope(args, self)
       if (error !== undefined) return error
-      return [
+      const lines = [
         'Bots:',
         ...bots.map(bot => botLine(bot, self)),
         '',
         rooms.length === 0 ? none : 'Group chats:',
         ...rooms.map(room => roomLine(room, self)),
-      ].join('\n')
+      ]
+      if (!args.bot && !args.group && rt.isMain(self) && exec.agent?.id === rt.chatOf(self)) {
+        const projects = state.projects ?? []
+        lines.push('', projects.length === 0 ? 'Projects: none.' : 'Projects:',
+          ...projects.map(project => `- ${project.name} (projectId: ${project.id}, folder: ${project.workDir})`))
+      }
+      return lines.join('\n')
     },
   }))
 

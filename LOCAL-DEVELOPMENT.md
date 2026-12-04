@@ -8,6 +8,8 @@
 
 Codex CLI 现在按群聊会话的工作目录执行。Windows Electron 实测旧线程恢复、两个工程的新群、群聊移动到另一工程后，省略 `workdir` 的命令均落在对应群聊目录。
 
+在 V1 上，Main Bot 也可以从自己的私聊显式管理指定工程的记忆。
+
 退出正在运行的源码版后，从 **DS Bot (Dev)** 或 `start.ps1` 启动当前分支。操作与作用域见[工程工作台 V1](docs/plans/2026-12-04-project-workbench.md)。
 
 ## 环境与启动

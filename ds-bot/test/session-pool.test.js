@@ -49,6 +49,7 @@ async function createRealDshHost(t, {
   onStream,
   existingHome,
   existingRootDir,
+  memory = false,
 } = {}) {
   const baseDir = existingRootDir ?? mkdtempSync(join(tmpdir(), 'ds-bot-pool-'))
   if (!existingRootDir) tempDirs.push(baseDir)
@@ -223,7 +224,8 @@ async function createRealDshHost(t, {
           home,
           idleUnloadMs: opts.idleUnloadMs ?? idleUnloadMs,
           sessionIdleSweepMs: opts.sessionIdleSweepMs ?? sessionIdleSweepMs,
-          memory: false,
+          memory,
+          memoryReview: false,
         })
       },
     }
@@ -276,6 +278,67 @@ const waitKickoffs = async (root, rt, _seenPrompts, sessionIds, label = 'kickoff
     () => `${label}: activeLeases=${rt.sessionPoolStats().activeLeases} completed=${JSON.stringify([...(completedTurns ?? [])])} expected=${JSON.stringify(sessionIds)} statuses=${JSON.stringify(sessionIds.map(id => root.agents.get(id)?.status))}`,
   )
 }
+
+test('real DSH tools keep explicit Main Bot project memory out of other groups and direct prompts', async (t) => {
+  const { root, rt, baseDir, seenPrompts, seenSystems } = await createRealDshHost(t, { memory: true })
+  await rt.load()
+  const chief = await rt.createBot({ name: 'Chief', main: true, model: 'pool-test/m1' })
+  const member = await rt.createBot({ name: 'Writer', model: 'pool-test/m1' })
+  const chiefSession = rt.chatOf(chief.id)
+  await waitKickoffs(root, rt, seenPrompts, [chiefSession, rt.chatOf(member.id)])
+
+  let callId = 0
+  const tool = (sessionId, name, args = {}) => rt.withSessionLease(sessionId, async () => {
+    const { results } = await root.tools.execute({
+      agent: await rt.resolveAgent(sessionId),
+      signal: AbortSignal.timeout(5000),
+      calls: [{ id: `memory-${++callId}`, name, arguments: args }],
+    })
+    return results[0].result
+  })
+  const projects = []
+  for (const name of ['Alpha', 'Beta']) {
+    const folder = join(baseDir, name)
+    mkdirSync(folder)
+    const project = await rt.openProject(folder)
+    const scope = { scope: 'project', projectId: project.id }
+    const text = `${name} uses report template ${name}Saffron`
+    const saved = await tool(chiefSession, 'bot_remember', { ...scope, text })
+    assert.equal(saved.isError, false, textOf(saved))
+    assert.ok(textOf(await tool(chiefSession, 'bot_recall', scope)).includes(text))
+    const group = await rt.createRoom({ name: `${name} group`, projectId: project.id, members: [chief.id, member.id], admin: member.id })
+    projects.push({ project, group, scope, text })
+  }
+  const listed = textOf(await tool(chiefSession, 'list_bots'))
+  for (const { project } of projects) assert.ok(listed.includes(project.id))
+
+  const directMessage = 'Continue in your own chat'
+  const isDirectTurn = messages => messages.some(message => message.role === 'user' && message.text.includes(directMessage))
+  await sendUser(root, chiefSession, directMessage)
+  await settle(() => promptHistory(seenPrompts).some(isDirectTurn))
+  const [directId, history] = [...seenPrompts].find(([, turns]) => turns.some(isDirectTurn))
+  assert.doesNotMatch(seenSystems.get(directId)[history.findIndex(isDirectTurn)], /AlphaSaffron|BetaSaffron/)
+
+  for (const { group, text } of projects) {
+    const other = projects.find(candidate => candidate.group.id !== group.id)
+    const sent = await rt.channelCall('send', { sessionId: rt.sessionOfRoom(group), text: `Read the ${group.name} template` })
+    assert.equal(sent.ok, true)
+    await settle(() => [...seenSystems.values()].flat().some(system => system.includes(text)))
+    const system = [...seenSystems.values()].flat().findLast(system => system.includes(text))
+    assert.ok(!system.includes(other.text), 'the project prompt excludes the other project')
+    const sessionId = rt.roomOf(group.id).sessions[member.id]
+    const recalled = textOf(await tool(sessionId, 'bot_recall', { scope: 'project' }))
+    assert.ok(recalled.includes(text) && !recalled.includes(other.text))
+  }
+
+  const [alpha, beta] = projects
+  const changed = await tool(chiefSession, 'bot_remember', { ...alpha.scope, replace: 'AlphaSaffron', text: 'Alpha uses report template Cedar' })
+  assert.equal(changed.isError, false, textOf(changed))
+  const removed = await tool(chiefSession, 'bot_forget', { ...beta.scope, entry: 'BetaSaffron' })
+  assert.equal(removed.isError, false, textOf(removed))
+  assert.match(textOf(await tool(chiefSession, 'bot_recall', alpha.scope)), /Alpha uses report template Cedar/)
+  assert.doesNotMatch(textOf(await tool(chiefSession, 'bot_recall', beta.scope)), /BetaSaffron|Cedar/)
+})
 
 test('real DSH SessionController: idle Bots, groups, and forked tasks automatically unload to 0 live Agents and transparently resume with full history', async (t) => {
   const { root, rt, seenPrompts, dshFallthrough } = await createRealDshHost(t, {

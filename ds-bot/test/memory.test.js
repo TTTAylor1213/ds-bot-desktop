@@ -1492,6 +1492,22 @@ for (const [label, message, saved, expectedCalls] of [
   })
 }
 
+test('a Main Bot private review leaves project changes out of global memory', async (t) => {
+  const replies = [JSON.stringify({ changes: [
+    { op: 'add', project: true, evidence: 10, text: 'Alpha uses the Saffron report format' },
+    { op: 'add', text: 'The user prefers concise summaries across their work' },
+  ] })]
+  const { ctx, call, journal, requests, stop } = start({ replies, config: { memoryReviewDelayMs: 0 } })
+  t.after(() => stop())
+  await call('state', {})
+  ctx.emit('agent/status', { agent: { id: 'm1' }, status: 'idle' })
+  await reviewed(call)
+  assert.match(requests[0].system, /skip background, rules, decisions and results specific to any one project/)
+  assert.deepEqual(journal().map(record => [record.scope, record.after.split(' [id:')[0]]), [
+    ['bot:m1', '- The user prefers concise summaries across their work'],
+  ])
+})
+
 test('when a turn ends, the memory review keeps what the user said, through the same rules', async (t) => {
   const history = {
     b2: [
@@ -2676,6 +2692,54 @@ test('the members of a group read its memory in their Sessions there, and no Bot
     assert.match(await tool('bot_recall', { query: 'page' }, elsewhere), /^Nothing in your memory and the team memory mentions "page"/, elsewhere)
     assert.match(await tool('bot_recall', { scope: 'group' }, elsewhere), /^There is no group memory here/, elsewhere)
   }
+})
+
+test('a Main Bot can manage two projects from its own chat without expanding group access', async (t) => {
+  const home = mkdtempSync(join(tmpdir(), 'ds-bot-memory-'))
+  const team = structuredClone(TEAM)
+  team.projects = [
+    { id: 'p-alpha', name: 'Alpha', workDir: home },
+    { id: 'p-beta', name: 'Beta', workDir: tmpdir() },
+  ]
+  const alphaRoom = team.rooms.r1
+  alphaRoom.projectId = 'p-alpha'
+  alphaRoom.members.push('m1')
+  alphaRoom.sessions.m1 = 'chief-group'
+  team.rooms.r2 = { ...alphaRoom, id: 'r2', name: 'Beta launch', projectId: 'p-beta', members: ['b2', 'b3'], sessions: { b3: 'g3-beta' }, log: [], seq: 0 }
+  writeFileSync(join(home, 'state.json'), JSON.stringify(team))
+  const { tool, journal, stop } = start({ home })
+  t.after(() => stop())
+
+  const alpha = { scope: 'project', projectId: 'p-alpha' }
+  const beta = { scope: 'project', projectId: 'p-beta' }
+  assert.match(await tool('list_bots', {}, 'm1'), /Alpha \(projectId: p-alpha[^\n]*\n- Beta \(projectId: p-beta/)
+  for (const sessionId of ['b3', 'g3', 'chief-group']) {
+    assert.doesNotMatch(await tool('list_bots', {}, sessionId), /projectId: p-beta/)
+    assert.match(await tool('bot_recall', beta, sessionId), /Only a Main Bot in its own chat/)
+    await assert.rejects(tool('bot_remember', { ...beta, text: 'Do not store this' }, sessionId), /Only a Main Bot in its own chat/)
+  }
+  await assert.rejects(tool('bot_remember', { scope: 'project', text: 'No project selected' }, 'm1'), /Specify projectId/)
+  await assert.rejects(tool('bot_remember', { ...alpha, projectId: 'missing', text: 'No fallback' }, 'm1'), /Unknown projectId/)
+  await assert.rejects(tool('bot_remember', { ...alpha, scope: 'team', text: 'No fallback' }, 'm1'), /Use scope "project" with projectId/)
+
+  await tool('bot_remember', { ...alpha, text: 'Alpha report format is Alder' }, 'm1')
+  await tool('bot_remember', { ...beta, text: 'Beta report format is Birch' }, 'm1')
+  assert.match(await tool('bot_recall', alpha, 'm1'), /Alder/)
+  assert.match(await tool('bot_recall', beta, 'm1'), /Birch/)
+  assert.doesNotMatch(await tool('bot_recall', {}, 'm1'), /Alder|Birch/)
+  assert.match(await tool('bot_recall', { scope: 'project' }, 'g3'), /Alder/)
+  assert.doesNotMatch(await tool('bot_recall', {}, 'g3'), /Birch/)
+  assert.match(await tool('bot_recall', { scope: 'project' }, 'g3-beta'), /Birch/)
+  assert.doesNotMatch(await tool('bot_recall', {}, 'g3-beta'), /Alder/)
+
+  await tool('bot_remember', { ...alpha, replace: 'Alder', text: 'Alpha report format is Cedar' }, 'm1')
+  await assert.rejects(tool('bot_forget', { ...beta, entry: 'Birch' }, 'chief-group'), /Only a Main Bot in its own chat/)
+  await tool('bot_forget', { ...beta, entry: 'Birch' }, 'm1')
+  assert.match(await tool('bot_recall', { scope: 'project' }, 'g3'), /Cedar/)
+  assert.doesNotMatch(await tool('bot_recall', { scope: 'project' }, 'g3-beta'), /Birch|Cedar/)
+  assert.deepEqual(journal().map(record => [record.op, record.scope]), [
+    ['add', 'project:p-alpha'], ['add', 'project:p-beta'], ['replace', 'project:p-alpha'], ['remove', 'project:p-beta'],
+  ])
 })
 
 test('in a group, bot_remember and bot_forget write the group memory unless told otherwise, for any member', async (t) => {
