@@ -219,6 +219,11 @@ export class AdvisorAgent {
     let finalText
     let failure
     let aborted = false
+    this.#log('info', 'consultation started', {
+      sessionId,
+      requestId: turn.requestId,
+      conversation: session.conversationUrl ?? 'new',
+    })
     try {
       const stream = this.#transport.generate({
         requestId: turn.requestId,

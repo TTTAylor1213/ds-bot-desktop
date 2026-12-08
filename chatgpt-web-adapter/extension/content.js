@@ -53,7 +53,7 @@ async function waitForReady(turn) {
   return { sawChallenge }
 }
 
-async function runTurn({ requestId, prompt, newConversation }, turn) {
+async function runTurn({ requestId, prompt, newConversation, expectConversationId }, turn) {
   const emit = report(requestId)
   try {
     await emit([{ type: 'state', stage: 'navigating' }])
@@ -72,6 +72,19 @@ async function runTurn({ requestId, prompt, newConversation }, turn) {
     if (ready.snapshot.login === true) return await emit([failure('LOGIN_REQUIRED', 'this tab is not signed in; sign in once in the browser you use', false)])
     if (ready.snapshot.limited === true) return await emit([failure('RATE_LIMITED', 'the account is rate limited; wait for the cooldown', false)])
     if (ready.snapshot.unavailable === true) return await emit([failure('CONVERSATION_UNAVAILABLE', 'chatgpt.com could not load this conversation; the id is stale or was never a real one', false)])
+
+    // The page must be the conversation this turn was told to use. chatgpt.com can
+    // bounce a navigation back to the conversation it was already showing, and typing
+    // then would append one chat's text to another's history, so the mismatch is
+    // reported instead of sent. Nothing has been typed at this point.
+    const onPage = conversationIdFromUrl(location.href)
+    if (newConversation === true) {
+      if (onPage !== undefined) {
+        return await emit([failure('CONVERSATION_NOT_NEW', `the tab opened conversation ${onPage} instead of a new chat`, false)])
+      }
+    } else if (expectConversationId !== undefined && onPage !== expectConversationId) {
+      return await emit([failure('CONVERSATION_LOST', `the tab is on ${onPage === undefined ? 'a new chat' : `conversation ${onPage}`} instead of conversation ${expectConversationId}`, false)])
+    }
 
     const typed = await api.type(prompt)
     if (typed.ok !== true) return await emit([failure('COMPOSER_REJECTED', `the composer did not accept the prompt (${typed.reason ?? 'unknown'})`, false)])

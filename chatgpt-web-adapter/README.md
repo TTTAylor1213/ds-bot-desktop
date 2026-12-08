@@ -116,6 +116,7 @@ kickoff、管家、学技能这几类返回 `stopReason: "refusal"`，传输层�
 | 发送后失败/结果未知 | 抛 `CONSULTATION_UNCERTAIN`，状态置 `uncertain`，**绝不重发** |
 | 空答复 | 抛 `EMPTY_ANSWER`，状态置 `uncertain` |
 | 无绑定却收到答复 | 抛 `CONVERSATION_MISSING` |
+| 页面不是这一轮该用的对话 | 一个字都不打，抛 `CONVERSATION_LOST` / `CONVERSATION_NOT_NEW`（chatgpt.com 会把导航弹回原对话，照打就是把 A 的话写进 B 的历史） |
 
 ## 传输层接口
 

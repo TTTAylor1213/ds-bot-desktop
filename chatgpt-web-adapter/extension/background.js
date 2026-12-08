@@ -116,11 +116,13 @@ async function handleGenerate(context, command) {
     await sleep(400)
   }
   try {
+    const bound = command.conversationUrl === undefined ? undefined : String(command.conversationUrl).match(/\/c\/([A-Za-z0-9_-]+)/)?.[1]
     await sendToContent(tab.id, {
       type: 'turn',
       requestId: command.requestId,
       prompt: command.prompt,
       newConversation: command.conversationUrl === undefined,
+      expectConversationId: bound,
     })
   } catch (error) {
     await postEvents(context, command.requestId, [
