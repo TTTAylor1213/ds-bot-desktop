@@ -26,11 +26,16 @@ export function pageApi() {
     'form:has(#prompt-textarea) button[aria-label*="Send" i]',
   ].join(', ')
   const STOP = [
-    'button[data-testid="stop-button"]',
-    'button[data-testid="composer-stop-button"]',
-    'button[aria-label="Stop streaming"]',
-    'button[aria-label="Stop generating"]',
-    'button[aria-label="Stop answering"]',
+    '[data-testid="stop-button"]',
+    '[data-testid="composer-stop-button"]',
+    '[data-testid*="stop" i]',
+    'button[aria-label*="stop" i]',
+    '[role="button"][aria-label*="stop" i]',
+    'button[title*="stop" i]',
+    // The label is localized: a Chinese UI says 停止 / 中止, not "Stop".
+    '[aria-label*="停止"]',
+    '[aria-label*="中止"]',
+    '[title*="停止"]',
   ].join(', ')
 
   const visible = selector => [...document.querySelectorAll(selector)].filter(node => node.offsetParent !== null)
@@ -67,6 +72,24 @@ export function pageApi() {
     return undefined
   }
 
+  // Every visible button, for the case where a click did not do what it should
+  // have: the caller gets the real inventory instead of a guess.
+  const allButtons = () => [...document.querySelectorAll('button, [role="button"]')]
+    .filter(node => node.offsetParent !== null)
+    .slice(0, 40)
+    .map(describe)
+
+  const waitForStopGone = async () => {
+    const deadline = Date.now() + 2_000
+    while (Date.now() < deadline) {
+      const node = document.querySelector(STOP)
+      if (node === null) return 'stop-gone'
+      if (node.offsetParent === null) return 'stop-hidden'
+      await wait(100)
+    }
+    return undefined
+  }
+
   return {
     /** What a caller must know before it types or clicks. */
     snapshot() {
@@ -98,6 +121,7 @@ export function pageApi() {
         composerTag: composerNode()?.tagName?.toLowerCase() ?? null,
         sendCandidates: [...document.querySelectorAll(SEND)].map(describe),
         stopCandidates: [...document.querySelectorAll(STOP)].map(describe),
+        buttons: allButtons(),
       }
     },
 
@@ -168,11 +192,29 @@ export function pageApi() {
       return { ok: false, reason }
     },
 
-    stop() {
-      const button = document.querySelector(STOP)
-      if (button === null) return { ok: false, reason: 'no-stop' }
-      button.click()
-      return { ok: true }
+    /**
+     * Stop the answer that is generating, and prove it stopped.
+     *
+     * Clicking stop twice cannot send anything, so a retry on another candidate is
+     * safe here in a way a retried send never is. Reporting `aborted` without
+     * checking was the bug: the turn was cancelled in the adapter while the page
+     * kept writing.
+     */
+    async stop() {
+      if (document.querySelector(STOP) === null) return { ok: true, evidence: 'nothing-to-stop' }
+      const candidates = visible(STOP)
+      if (candidates.length === 0) return { ok: false, reason: 'stop-not-visible', buttons: allButtons() }
+      const first = candidates[0]
+      first.click()
+      const evidence = await waitForStopGone()
+      if (evidence !== undefined) return { ok: true, clicked: describe(first), evidence }
+      const second = visible(STOP).find(node => node !== first)
+      if (second !== undefined) {
+        second.click()
+        const after = await waitForStopGone()
+        if (after !== undefined) return { ok: true, clicked: describe(second), evidence: after }
+      }
+      return { ok: false, reason: 'stop-no-effect', clicked: describe(first), buttons: allButtons() }
     },
 
     /** The conversation record, fetched in the page so the cookie jar applies. */

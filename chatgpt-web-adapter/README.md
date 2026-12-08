@@ -157,6 +157,8 @@ transport.dispose()          // Promise<void>
 
 同理，`chatgpt.com` 打不开某个会话（页面自己显示"无法加载此会话"）时返回 `CONVERSATION_UNAVAILABLE` 并且**一个字都不输入**；会话 id 的字符集收紧了，`https://chatgpt.com/c/<上面的id>` 这种占位符在传参阶段就被拒绝，不会再去导航。
 
+**停止也要求证据**。点一次 Stop，然后确认停止控件真的消失；不行就换一个候选再点一次（停止不会发消息，重复点是安全的）。`aborted` 事件带 `stop` 字段，`stop.ok` 为假就说明页面可能还在写。停止按钮的标签是本地化的，选择器同时认 `data-testid`、英文 `Stop` 和中文 `停止 / 中止`。
+
 装插件（一次性）：Chrome 打开 `chrome://extensions` → 打开"开发者模式" → "加载已解压的扩展程序" → 选 `chatgpt-web-adapter/extension`。
 
 自己测一轮，不用 DS Bot：

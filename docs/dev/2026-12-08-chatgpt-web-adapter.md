@@ -125,6 +125,10 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 2. **占位符被当成会话 id**。`https://chatgpt.com/c/<上面的id>` 这种会被旧正则放过，插件照着导航，`chatgpt.com` 就返回它自己的错误页，而那个错误页**仍然有输入框**，于是能继续往里写字。现改为 id 字符集限定 `[A-Za-z0-9_-]+`（`canonicalConversationUrl` 与 `conversationIdFromUrl` 同步收紧），并且页面侧识别错误页（`CONVERSATION_UNAVAILABLE`），在输入前就停。
 3. **受控输入框可能不认 `execCommand`**。补一个合成 `InputEvent('input')`，让 React 看到变化；否则按钮会一直灰着，问题 1 的等待逻辑只会如实报 `send-disabled`。
 
+第四次真人运行（取消测试）暴露第四个：**`aborted` 是假成功**。适配器报出取消，内容脚本却没检查停止是否生效——`api.stop()` 的返回值被丢弃，而且 STOP 选择器只认英文标签，用户界面是中文。现在 `stop()` 也要求证据（停止控件消失，最多 2 秒），失败时换一个候选再点一次（停止不会发消息，重复安全），仍失败则把所有可见按钮的 `testid`/`aria-label`/`disabled`/文字一起塞进 `aborted` 事件的 `stop` 字段。同一轮里`TAB_BUSY` 也加上：上一轮没停下时，下一轮不去跟还在生成的答复抢输入框。
+
+测试从 52 增至 53。
+
 测试从 49 增至 52（`send-uncertain` 归为不可重试、错误页在输入前停、占位符被拒）。
 
 修完后同一晚在用户自己的登录态里跑通一次**续接**：

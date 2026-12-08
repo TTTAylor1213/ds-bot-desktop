@@ -27,12 +27,15 @@ function report(requestId) {
   }
 }
 
-function stopOnce(turn) {
-  if (turn.stopped === true) return
-  turn.stopped = true
+async function stopOnce(turn) {
+  if (turn.stopAttempted === true) return turn.stopResult
+  turn.stopAttempted = true
   try {
-    api.stop()
-  } catch {}
+    turn.stopResult = await api.stop()
+  } catch (error) {
+    turn.stopResult = { ok: false, reason: String(error?.message ?? error) }
+  }
+  return turn.stopResult
 }
 
 const failure = (code, message, afterSend) => ({ type: 'error', code, message, afterSend })
@@ -54,8 +57,13 @@ async function runTurn({ requestId, prompt, newConversation }, turn) {
   const emit = report(requestId)
   try {
     await emit([{ type: 'state', stage: 'navigating' }])
+    const initial = api.snapshot()
+    if (initial.stop === true) {
+      // Typing into a tab that is still writing would fight the previous answer.
+      return await emit([failure('TAB_BUSY', 'this tab is still generating an earlier answer; wait for it or press stop yourself', false)])
+    }
     const ready = await waitForReady(turn)
-    if (ready.cancelled === true) return await emit([{ type: 'aborted' }])
+    if (ready.cancelled === true) return await emit([{ type: 'aborted', stop: await stopOnce(turn) }])
     if (ready.snapshot === undefined) {
       return await emit([ready.sawChallenge === true
         ? failure('CHALLENGE', 'the page is showing a browser challenge; open the tab and pass it', false)
@@ -81,13 +89,11 @@ async function runTurn({ requestId, prompt, newConversation }, turn) {
     let announced = false
     while (true) {
       if (turn.cancelled === true) {
-        stopOnce(turn)
-        return await emit([{ type: 'aborted' }])
+        return await emit([{ type: 'aborted', stop: await stopOnce(turn) }])
       }
       await sleep(POLL_AFTER_SEND_MS)
       if (turn.cancelled === true) {
-        stopOnce(turn)
-        return await emit([{ type: 'aborted' }])
+        return await emit([{ type: 'aborted', stop: await stopOnce(turn) }])
       }
       const live = api.snapshot()
       if (live.limited === true) return await emit([failure('RATE_LIMITED', 'the page reports a rate limit after sending', true)])
@@ -104,7 +110,7 @@ async function runTurn({ requestId, prompt, newConversation }, turn) {
       if (record?.ok !== true) continue
       const verdict = judgeConversation(record.payload)
       if (verdict.state === 'done') {
-        if (turn.cancelled === true) return await emit([{ type: 'aborted' }])
+        if (turn.cancelled === true) return await emit([{ type: 'aborted', stop: await stopOnce(turn) }])
         return await emit([{ type: 'complete', text: verdict.text }])
       }
       if (verdict.state === 'interrupted') return await emit([failure('INCOMPLETE', 'the answer was interrupted before it finished', true)])

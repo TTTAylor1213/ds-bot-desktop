@@ -49,7 +49,7 @@ function payloadFor({ state, text = '' }, conversationId = 'conv-1') {
 }
 
 class FakePage {
-  constructor({ login = false, limited = false, unavailable = false, typeResult, submitResult, replies = [] } = {}) {
+  constructor({ login = false, limited = false, unavailable = false, typeResult, submitResult, stopResult, replies = [] } = {}) {
     this.url = 'https://chatgpt.com/'
     this.login = login
     this.limited = limited
@@ -57,6 +57,7 @@ class FakePage {
     this.hasComposer = !login
     this.typeResult = typeResult
     this.submitResult = submitResult
+    this.stopResult = stopResult
     this.replies = [...replies]
     this.navigations = []
     this.types = []
@@ -88,6 +89,7 @@ class FakePage {
 
   async stop() {
     this.stops += 1
+    if (this.stopResult !== undefined) return this.stopResult
     return { ok: true }
   }
 
@@ -204,6 +206,27 @@ test('cancel asks the page to stop once and reports aborted', async () => {
   await task
   assert.equal(page.stops, 1)
   assert.equal(events.at(-1).type, 'aborted')
+  assert.equal(events.at(-1).stop.ok, true)
+})
+
+test('an abort carries the stop result, including a stop the page ignored', async () => {
+  // Reporting `aborted` without checking is what let a cancelled turn keep writing
+  // on the page; the event now says what the page actually did.
+  const page = new FakePage({
+    stopResult: { ok: false, reason: 'stop-no-effect' },
+    replies: Array.from({ length: 20 }, () => ({ state: 'running' })),
+  })
+  const transport = transportFor(page, { pollMs: 100 })
+  const events = []
+  const task = (async () => {
+    for await (const event of transport.generate({ requestId: 'r8b', sessionId: 's1', prompt: 'x' })) events.push(event)
+  })()
+  await new Promise(resolve => setTimeout(resolve, 30))
+  await transport.abort('r8b')
+  await task
+  assert.equal(events.at(-1).type, 'aborted')
+  assert.equal(events.at(-1).stop.ok, false)
+  assert.equal(events.at(-1).stop.reason, 'stop-no-effect')
 })
 
 test('a recorded cooldown refuses the turn before anything is typed', async () => {

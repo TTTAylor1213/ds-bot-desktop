@@ -166,14 +166,12 @@ export class CdpTransport {
       let reported = false
       while (true) {
         if (signal?.aborted === true || turn.cancelled) {
-          await this.#stopOnce(turn)
-          yield next({ type: 'aborted' })
+          yield next({ type: 'aborted', stop: await this.#stopOnce(turn) })
           return
         }
         const slept = await abortableSleep(this.#pollMs, signal)
         if (slept === ABORTABLE) {
-          await this.#stopOnce(turn)
-          yield next({ type: 'aborted' })
+          yield next({ type: 'aborted', stop: await this.#stopOnce(turn) })
           return
         }
 
@@ -204,14 +202,14 @@ export class CdpTransport {
         const verdict = judgeConversation(record.payload)
         if (verdict.state === 'done') {
           if (turn.cancelled || signal?.aborted === true) {
-            yield next({ type: 'aborted' })
+            yield next({ type: 'aborted', stop: await this.#stopOnce(turn) })
             return
           }
           yield next({ type: 'complete', text: verdict.text })
           return
         }
         if (verdict.state === 'interrupted') {
-          if (turn.cancelled || signal?.aborted === true) yield next({ type: 'aborted' })
+          if (turn.cancelled || signal?.aborted === true) yield next({ type: 'aborted', stop: await this.#stopOnce(turn) })
           else yield fail(CDP_CODES.INCOMPLETE, 'the answer was interrupted before it finished', true)
           return
         }
@@ -242,13 +240,15 @@ export class CdpTransport {
   }
 
   async #stopOnce(turn) {
-    if (turn.stopRequested === true) return
+    if (turn.stopRequested === true) return turn.stopResult
     turn.stopRequested = true
     try {
-      await turn.page.stop()
+      turn.stopResult = await turn.page.stop()
     } catch (error) {
+      turn.stopResult = { ok: false, reason: String(error?.message ?? error) }
       this.#log('warn', 'stop request failed', { error: String(error?.message ?? error) })
     }
+    return turn.stopResult
   }
 
   async #pageFor() {

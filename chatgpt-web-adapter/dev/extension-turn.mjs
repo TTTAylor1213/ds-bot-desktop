@@ -93,6 +93,9 @@ try {
         if (event.type === 'aborted') {
           outcome = 'aborted'
           process.exitCode = 1
+          // An abort that did not reach the page is worth shouting about: the tab
+          // keeps writing, and the next turn will refuse to fight it.
+          if (event.stop?.ok !== true) log('warn', 'the page may still be generating: the stop click was not confirmed', event.stop ?? {})
         }
       }
       clearTimeout(cancelling)
