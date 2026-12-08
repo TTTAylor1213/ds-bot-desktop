@@ -74,6 +74,25 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 桌面上，宿主侧已由 `9623ad9a8` 的一次实测确认：两个普通 Bot 共用同一自定义 ACP 代理、各自独立会话、重启 `session/load` 恢复原 ID、取消后无多余答复（`E:\agent\tmp\ds-bot-acp-advisor-20261208\attempt-8.log`）。本次适配器只补上"内部那层"，宿主侧不需要再验。
 
+## 传输层实现
+
+2026-12-08 落地。决策：**自管 profile 的 CDP 驱动**——不装扩展（避开 MV3 一分钟轮询下限与 host 权限），也不内嵌 DS Bot 主进程（保持适配器独立），浏览器由适配器自己启动。
+
+| 文件 | 职责 |
+| --- | --- |
+| `src/browser/find-browser.js` | 候选路径（Chrome/Edge/Chromium/Brave）、PATH 兜底、`DevToolsActivePort` 解析、启动参数 |
+| `src/browser/launcher.js` | 启动或 reattach（同一 profile 只有一个浏览器）、连 page target、封装页面动作 |
+| `src/browser/cdp-connection.js` | 最小 CDP 客户端：一 WS、请求 id、事件、`Runtime.evaluate` |
+| `src/browser/chatgpt-page.js` | 选择器、注入脚本（写/提交/停止/取会话）、`judgeConversation` 纯函数 |
+| `src/browser/cdp-transport.js` | 状态机：导航→就绪→写入→提交一次→轮询记录→完成/取消/失败 |
+| `src/browser/throttle.js` | 账号级冷却 5/15/30 分钟，只延长不缩短 |
+
+关键判定照抄参考实现：`current_node` 父链、遇 `user` 停、跳 `weight=0` 与 `thoughts`、`end_turn` 为完成、`interrupted`/`max_tokens` 为失败。写入后读回比对，避免半截提交；发送按钮只点一次，之后一切失败都是 `afterSend: true`。
+
+**真机冒烟**（`dev/cdp-smoke.mjs`，不输入不点击）：headless 模式 CDP 通路正常但页面停在 Cloudflare「请稍候…」挑战页（`challenge: true`）；headed 模式正常加载并显示登录表单。结论：**首次登录必须用可见窗口**，`headless` 保持关闭。
+
+**验证边界**：CDP 通路、浏览器启动/连接、页面状态是真机验证；真实账号的一次完整「写入→提交→读回复→续接」尚未跑（需要登录后手工放行），代码路径由 39 个离线测试覆盖。
+
 ## 未决
 
 1. **真实传输**：C1（外部 Chrome + 扩展）与 C2（Electron 内建 Chromium）都只体现在 `BridgeTransport` 的四个端点上。选择与实现属于下一步。

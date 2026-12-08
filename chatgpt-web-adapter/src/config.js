@@ -55,6 +55,12 @@ export function loadConfig({ env = process.env, argv = process.argv.slice(2), wa
       pollMs: intOr(env.CWA_BRIDGE_POLL_MS ?? file.bridge?.pollMs, 250),
       requestTimeoutMs: intOr(env.CWA_BRIDGE_TIMEOUT_MS ?? file.bridge?.requestTimeoutMs, 15_000),
     },
+    // The CDP transport owns a browser and a profile of its own.
+    profileDir: env.CWA_PROFILE_DIR ?? file.profileDir ?? join(homedir(), '.chatgpt-web-adapter', 'browser'),
+    browserPath: env.CWA_BROWSER_PATH ?? file.browserPath,
+    headless: boolOr(env.CWA_HEADLESS ?? file.headless, false),
+    throttlePath: env.CWA_THROTTLE_PATH ?? file.throttlePath ?? join(homedir(), '.chatgpt-web-adapter', 'throttle.json'),
+    cdpPollMs: intOr(env.CWA_POLL_MS ?? file.pollMs, 2000),
     guard: {
       stripPrivateBrief: boolOr(env.CWA_STRIP_PRIVATE_BRIEF ?? file.stripPrivateBrief, true),
       ...(markers === undefined ? {} : { internalMarkers: markers }),

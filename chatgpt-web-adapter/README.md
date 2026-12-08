@@ -56,9 +56,14 @@ node bin/chatgpt-web-acp.mjs   # 直接跑，默认 fixture 传输，什么都�
 
 | 变量 | 默认 | 说明 |
 | --- | --- | --- |
-| `CWA_TRANSPORT` | `fixture` | `fixture` 离线回放；`bridge` 接本地桥 |
+| `CWA_TRANSPORT` | `fixture` | `fixture` 离线回放；`bridge` 接本地桥；`cdp` 驱自管浏览器 |
 | `CWA_STATE_PATH` | `~/.chatgpt-web-adapter/state.json` | ACP 会话 ↔ 会话 URL 的绑定 |
 | `CWA_FIXTURE_PATH` | 无 | fixture 剧本路径 |
+| `CWA_PROFILE_DIR` | `~/.chatgpt-web-adapter/browser` | CDP 浏览器自己的 profile（登录一次，长期复用） |
+| `CWA_BROWSER_PATH` | 自动查找 | 指定 chrome/msedge/brave 可执行文件 |
+| `CWA_HEADLESS` | `0` | 保持 0：headless 过不了 chatgpt.com 的挑战页 |
+| `CWA_POLL_MS` | `2000` | CDP 轮询间隔 |
+| `CWA_THROTTLE_PATH` | `~/.chatgpt-web-adapter/throttle.json` | 账号级冷却记录 |
 | `CWA_BRIDGE_URL` | `http://127.0.0.1:8791` | 本地桥地址 |
 | `CWA_BRIDGE_POLL_MS` | `250` | 事件轮询间隔 |
 | `CWA_STRIP_PRIVATE_BRIEF` | `1` | 剥离群首回合注入的私聊摘要 |
@@ -115,10 +120,40 @@ transport.dispose()          // Promise<void>
 
 事件：`state`（navigating/ready/sent/generating）、`session-ready`、`delta`、`complete`、`aborted`、`error{code,message,afterSend}`。
 
-已实现两种：
+已实现三种：
 
 - `FixtureTransport`：剧本回放，`echoPrompt` 能把"传输层实际收到什么"原样吐回来，用于证明守卫有效。
-- `BridgeTransport`：HTTP 轮询本地桥，契约见 `src/transport/bridge.js` 文件头：`/v1/generate`、`/v1/events`、`/v1/abort`、`/v1/health`。扩展、CDP 驱动、内建 Chromium 都只需要实现这四个端点。
+- `BridgeTransport`：HTTP 轮询本地桥，契约见 `src/transport/bridge.js` 文件头：`/v1/generate`、`/v1/events`、`/v1/abort`、`/v1/health`。扩展方案只需要实现这四个端点。
+- `CdpTransport`：**推荐路线**。适配器自己启动一个独立 profile 的 Chromium，用 CDP 驱动，不装扩展、不进 DS Bot 主进程。
+
+## CDP 传输：适配器自己的浏览器
+
+```json
+{ "transport": "cdp", "browserPath": null, "headless": false }
+```
+
+行为：
+
+1. 自动找 Chrome / Edge / Chromium / Brave（`src/browser/find-browser.js`），`--remote-debugging-port=0` + `--user-data-dir=<profile>` 启动；已在跑的同一 profile 会直接 reattach，不再开第二个。
+2. **首次必须用可见窗口登录一次**。实测：headless 访问 chatgpt.com 会停在 Cloudflare 的"请稍候…"挑战页，headed 才能正常进登录页。未登录时传输层返回 `LOGIN_REQUIRED`，不输入、不提交。
+3. 提交前先写入并**读回比对**（分块 `insertText`，长度/空白归一后一致才算成功），失败就是 `COMPOSER_REJECTED`，绝不半截提交。
+4. 发送按钮**只点一次**；点下去之后一切失败都是 `afterSend: true`。
+5. 完成判定只认 `/backend-api/conversation/<id>` 的 `current_node` 父链：遇 `user` 停、跳 `weight=0`、跳 `thoughts/reasoning_recap`，`end_turn === true` 才算答完；`interrupted` / `max_tokens` 是失败，不是答复。
+6. 取消：点一次 Stop，然后报 `aborted`，不会把半截内容当回复。
+7. 账号级冷却：页面出现限流文案就记一次，5 → 15 → 30 分钟递增，运行中的冷却窗口只延长不缩短，一小时无命中重新起算。
+
+冒烟（不输入、不点击，只验证浏览器与页面）：
+
+```sh
+node chatgpt-web-adapter/dev/cdp-smoke.mjs /tmp/cwa-profile --headed
+```
+
+实测（2026-12-08，本机 Chrome）：
+
+| 模式 | 结果 |
+| --- | --- |
+| headless | CDP 通路正常，但页面停在 `请稍候…` 挑战页（`challenge: true`） |
+| headed | 正常加载，`loginForm: true`（未登录 profile），无挑战 |
 
 ## 已知限制
 
@@ -128,6 +163,7 @@ transport.dispose()          // Promise<void>
 4. **共用账号**。两个角色共用同一个 chatgpt.com 账号，账号级记忆不区分角色。
 5. **网页会变**。选择器与判定逻辑属于传输层，是长期维护面。
 6. **条款**。三个参考项目都明说这是对真实登录会话的自动化，不是官方接口。是否开真实传输由使用者决定。
+7. **真账号整轮未验**。CDP 通路与页面状态已真机验证；用真实账号跑完整问答（写→发→读→续）还需要一次登录后的手工放行，本轮没有做。
 
 ## 桌面端验证
 
