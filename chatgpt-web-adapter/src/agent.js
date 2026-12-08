@@ -173,8 +173,19 @@ export class AdvisorAgent {
     }
     if (verdict.internal) {
       // Kickoff greetings, the context steward's decision, the memory review: DS Bot
-      // housekeeping. Answering them here would spend the account's next message on
-      // text the user never asked for.
+      // housekeeping. Consulting would spend the account's next message on text the
+      // user never asked for, and would open a conversation for it.
+      if (verdict.reply !== undefined) {
+        // A memory review takes a JSON answer, so "nothing changed" settles it: the
+        // host advances its cursor instead of retrying for the rest of the session.
+        this.#log('info', 'internal call answered inside the adapter', {
+          sessionId,
+          kind: verdict.kind,
+          chars: verdict.reply.length,
+        })
+        emit?.({ text: verdict.reply })
+        return { stopReason: STOP.END }
+      }
       this.#log('info', 'internal prompt not consulted', { sessionId, reason: verdict.reason })
       return { stopReason: STOP.REFUSAL }
     }

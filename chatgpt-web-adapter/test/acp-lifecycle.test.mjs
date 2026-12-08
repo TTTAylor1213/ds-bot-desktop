@@ -178,6 +178,21 @@ test('the advisor adapter runs a full ACP lifecycle on the fixture transport', {
     assert.ok(!String(last).includes('must never be consulted'))
   })
 
+  await t.test('the memory review is answered without a conversation', async () => {
+    // One-off session, as localAgentAsk opens it: the host runs a review after every
+    // turn, so this text arrives again and again.
+    const review = await client.request('session/new', { cwd: dir, mcpServers: [] })
+    const text = 'You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user. After each turn of a conversation you read the new messages and decide what the Bot should still know.\n\nReply with one JSON object and nothing else: {"changes": […]}, with an empty list when nothing should change.\n\nThe Bot: 翻译官 chatgpt, Communication Liaison.'
+    const result = await client.request('session/prompt', {
+      sessionId: review.sessionId,
+      prompt: [{ type: 'text', text }],
+    })
+    assert.equal(result.stopReason, 'end_turn')
+    const chunks = client.chunks(review.sessionId)
+    assert.equal(chunks.length, 1)
+    assert.deepEqual(JSON.parse(chunks[0]), { changes: [] })
+  })
+
   await t.test('cancel ends the turn and the session stays usable', async () => {
     const running = client.request('session/prompt', {
       sessionId: a.sessionId,

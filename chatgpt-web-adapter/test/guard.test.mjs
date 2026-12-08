@@ -45,25 +45,43 @@ test('memory review and model probes are likewise internal', () => {
   assert.equal(verdict.internal, true)
 })
 
-test('the real memory review text the host sends is refused', () => {
-  // Copied from a live review request: on a local-agent route the host asks through
-  // localAgentAsk, which opens a one-off ACP session, so this text really arrives.
+test('a memory review is answered inside the adapter, never consulted', () => {
   const own = `You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user. After each turn of a conversation you read the new messages and decide what the Bot should still know in its later conversations, which will not have these messages. Most turns hold nothing worth keeping.
 
-Reply with one JSON object and nothing else: {"changes": […]}, with an empty list when nothing should change.
+Reply with one JSON object and nothing else: {"changes": […]}, with an empty list when nothing should change.`
+  const verdict = inspectPrompt(own)
+  assert.equal(verdict.internal, true)
+  assert.equal(verdict.kind, 'memory-review')
+  assert.deepEqual(JSON.parse(verdict.reply), { changes: [] })
 
-The Bot: 翻译官 chatgpt, Communication Liaison.`
-  assert.equal(inspectPrompt(own).internal, true)
-  assert.equal(inspectPrompt(own).reason.startsWith('internal marker'), true)
+  const group = inspectPrompt('You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user. The members read it in their later conversations in this group.')
+  assert.equal(group.kind, 'group-memory-review')
+  assert.deepEqual(JSON.parse(group.reply), { changes: [] })
+})
 
-  const group = 'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user. The members read it in their later conversations in this group.'
-  assert.equal(inspectPrompt(group).internal, true)
+test('the other internal calls are refused rather than answered', () => {
+  const kickoff = inspectPrompt('[Bot team setup]\n你是翻译官，向团队打个招呼。')
+  assert.equal(kickoff.kind, 'kickoff')
+  assert.equal(kickoff.reply, undefined)
 
-  const skill = 'You review a stretch of finished work by an AI Bot and decide whether it taught a skill worth keeping.'
-  assert.equal(inspectPrompt(skill).internal, true)
+  const steward = inspectPrompt(`${DEFAULT_INTERNAL_MARKERS[1]}\n…最近的消息…`)
+  assert.equal(steward.kind, 'steward')
+  assert.equal(steward.reply, undefined)
 
-  const project = "You review a stretch of finished work that AI Bots did in one project folder, and decide whether the project's AGENTS.md should change."
-  assert.equal(inspectPrompt(project).internal, true)
+  const skill = inspectPrompt('You review a stretch of finished work by an AI Bot and decide whether it taught a skill worth keeping.')
+  assert.equal(skill.kind, 'skill-learning')
+  assert.equal(skill.reply, undefined)
+
+  const project = inspectPrompt("You review a stretch of finished work that AI Bots did in one project folder, and decide whether the project's AGENTS.md should change.")
+  assert.equal(project.kind, 'project-learning')
+  assert.equal(project.reply, undefined)
+})
+
+test('a marker the host does not know is still internal, with no answer to give', () => {
+  const verdict = inspectPrompt('[memory review] 读一下新消息', { internalMarkers: ['[memory review]'] })
+  assert.equal(verdict.internal, true)
+  assert.equal(verdict.kind, 'custom')
+  assert.equal(verdict.reply, undefined)
 })
 
 test('an empty prompt is refused instead of sent', () => {

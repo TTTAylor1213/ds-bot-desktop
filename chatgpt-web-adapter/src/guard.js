@@ -23,19 +23,32 @@ export const PRIVATE_BRIEF_FOOTER = 'This brief does not change. Call read_own_c
 //                            session: the memory review and the two learning one-shots
 //                            DO arrive here as session/prompt. Those four openings are
 //                            below.
-export const DEFAULT_INTERNAL_MARKERS = Object.freeze([
-  '[Bot team setup]',
+//
+// A memory review is answered here rather than refused. The host runs one after every
+// turn of every Bot; a refusal is a failed review, which the host retries with backoff
+// and re-reviews after every restart, while a one-off ACP session per retry is what it
+// opens a fresh chatgpt.com conversation for. The review holds a JSON contract, and
+// "nothing changed" is a true answer from an adapter that keeps no memory of its own:
+// the host records the conversation as reviewed, advances its cursor, and asks nothing.
+const NO_CHANGES = '{"changes":[]}'
+
+export const INTERNAL_CALLS = Object.freeze([
+  { kind: 'kickoff', marker: '[Bot team setup]' },
   // steward.js STEWARD_SYSTEM
-  "You are the context steward of an AI assistant's long-running conversation.",
+  { kind: 'steward', marker: "You are the context steward of an AI assistant's long-running conversation." },
   // memory-copy.js reviewSystem, own memory
-  'You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user.',
+  { kind: 'memory-review', marker: 'You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user.', reply: NO_CHANGES },
   // memory-copy.js reviewSystem, group memory
-  'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user.',
+  { kind: 'group-memory-review', marker: 'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user.', reply: NO_CHANGES },
   // learning.js skillSystem
-  'You review a stretch of finished work by an AI Bot and decide whether it taught a skill worth keeping.',
+  { kind: 'skill-learning', marker: 'You review a stretch of finished work by an AI Bot and decide whether it taught a skill worth keeping.' },
   // learning.js agentsSystem
-  "You review a stretch of finished work that AI Bots did in one project folder, and decide whether the project's AGENTS.md should change.",
+  { kind: 'project-learning', marker: "You review a stretch of finished work that AI Bots did in one project folder, and decide whether the project's AGENTS.md should change." },
 ])
+
+export const DEFAULT_INTERNAL_MARKERS = Object.freeze(INTERNAL_CALLS.map(call => call.marker))
+
+const CALL_OF_MARKER = new Map(INTERNAL_CALLS.map(call => [call.marker.trim().toLowerCase(), call]))
 
 function cutBrief(text) {
   const start = text.indexOf(PRIVATE_BRIEF_HEADER)
@@ -56,7 +69,9 @@ function cutBrief(text) {
 
 /**
  * Decides what a prompt becomes before any transport sees it.
- * Returns { text, stripped, internal, reason }.
+ * Returns { text, stripped, internal, kind, reply, reason }. `reply` is the answer the
+ * adapter gives itself, for an internal call that the host will accept; a refusal is
+ * for the rest.
  */
 export function inspectPrompt(raw, {
   stripPrivateBrief = true,
@@ -74,10 +89,17 @@ export function inspectPrompt(raw, {
   const head = text.trimStart().toLowerCase()
   for (const marker of internalMarkers) {
     const needle = String(marker ?? '').trim().toLowerCase()
-    if (needle !== '' && head.startsWith(needle)) {
-      return { text, stripped, internal: true, reason: `internal marker: ${String(marker).slice(0, 40)}` }
+    if (needle === '' || !head.startsWith(needle)) continue
+    const call = CALL_OF_MARKER.get(needle)
+    return {
+      text,
+      stripped,
+      internal: true,
+      kind: call?.kind ?? 'custom',
+      reply: call?.reply,
+      reason: `internal marker: ${String(marker).slice(0, 40)}`,
     }
   }
-  if (text.trim() === '') return { text, stripped, internal: true, reason: 'empty prompt' }
-  return { text, stripped, internal: false, reason: undefined }
+  if (text.trim() === '') return { text, stripped, internal: true, kind: 'empty', reply: undefined, reason: 'empty prompt' }
+  return { text, stripped, internal: false, kind: undefined, reply: undefined, reason: undefined }
 }

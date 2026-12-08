@@ -52,21 +52,24 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 1. **私聊 brief**：`context-pack.js:479 formatOwnChatBrief` 在成员首次进群时注入最近 10 条私聊，`groups.js:921` 生成、`groups.js:3671` 拼在首轮 prompt 前。
 2. **内部辅助调用**：kickoff 问候、上下文管家（`steward.js:31 STEWARD_SYSTEM`）、记忆审查、模型探测（不产生 prompt）。
 
-适配器在 `guard.js` 里处理：brief 按前后导语整段剥离；内部调用按前缀标记直接 `refusal`。两者都只写日志，不改宿主。
+适配器在 `guard.js` 里处理：brief 按前后导语整段剥离；记忆审查就地回 `{"changes":[]}`（协议本来就是 JSON，空变更列表合法）；其余内部调用 `refusal`。两者都只写日志，不改宿主。
 
-**为什么放在适配器而不是宿主**：宿主侧剥离会改变模型 Bot 的一致性行为（那份 brief 对模型 Bot 是有意的），而这是顾问专属问题。真的需要全局开关时，再在宿主加按路由/Bot 的字段，属于后续可选项。
+**为什么记忆审查要作答而不是拒**：宿主每轮结束都会跑一次审查，refusal 在宿主眼里是"审查失败"，按 30 s / 120 s / 600 s 重试，每次重试又开一个一次性 ACP 会话，于是账号里每次多出一个真实对话。实测：翻译官配好一个下午，ChatGPT 侧栏多了三个「记忆审查 JSON」标题的对话，每个都是 3.3–3.6k 字符的审查文本换回来 31 字符的答复。作答之后宿主推进游标、记成已审过、不再重试，浏览器一次都不碰。
 
-**残余风险**：记忆审查发给本地代理时的 prompt 来自 `local-agents/adapter.js:2297 ask()`，文本由调用方拼装，不带结构化 origin。前缀标记是内容匹配，宿主改文案就会失效。长期方案是 ACP prompt 的 `_meta` 带 origin——那需要宿主改动，单独立项。
+**为什么放在适配器而不是宿主**：宿主侧剥离会改变模型 Bot 的一致性行为（那份 brief 对模型 Bot 是有意的），而这是顾问专属问题。宿主侧的"按 Bot 关审查"要动 Bot 记录和设置界面，是另一件事。
+
+**残余风险**：记忆审查发给本地代理时的 prompt 来自 `local-agents/adapter.js:2297 ask()`，文本由调用方拼装，不带结构化 origin。前缀标记是内容匹配，宿主改文案就会失效——失效的表现不是报错，而是审查重新变成真实对话，所以升级宿主后要复查一次审查是否还就地作答。长期方案是 ACP prompt 的 `_meta` 带 origin，需要宿主改动，单独立项。
 
 ## 验证
 
-`node --test` 52 项，全部离线：
+`node --test` 58 项，全部离线：
 
 - initialize 不声明 MCP / 不收图片；
 - `session/new` 带 `mcpServers` 被忽略且成功；
 - 私聊 brief 被剥离（用 `echoPrompt` 证明传输层收到的原文）；
 - 两个角色各自独立会话，续接不新建；
 - kickoff 返回 `refusal` 且传输层零调用；
+- 记忆审查返回 `end_turn` + `{"changes":[]}`，且那条一次性会话里只有这一块（真发出去的话拿到的是 fixture 的 echo）；
 - 取消返回 `cancelled`，会话继续可用；
 - 进程重启后 `session/load` 恢复同一会话 URL；
 - 未知会话 `session/load` 报错；
@@ -165,5 +168,5 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 1. **真实传输**：已选扩展路线并落地，剩下的是真账号整轮（用户登录态下的写入→提交→读回复→续接）与 DS Bot 接线后的群内实测。C2（Electron 内建 Chromium）仍只需实现对 `BridgeTransport` 的四个端点。
 2. **附件**：ACP 的 prompt 只有 text/image，`image: false` 意味着截图会被宿主跳过。要支持资料交换，需先在传输层做出上传路径，再把能力声明打开。
-3. **记忆审查归零**：适配器挡得住，但更省的做法是把该 Bot 的自动记忆审查关掉（设置项），两处都做才不浪费一次探测。
+3. **记忆审查归零**：适配器现在就地作答（`{"changes":[]}`），宿主不再重试、不建对话。要做到"连调度都不发"得动宿主：按 Bot 的 `memoryReview` 字段 + 设置界面，独立一件事。
 4. **群 brief 的长期处理**：若产品决定"顾问在群里就该知道自己私聊的偏好"，把 `CWA_STRIP_PRIVATE_BRIEF` 关掉即可，无需改代码。

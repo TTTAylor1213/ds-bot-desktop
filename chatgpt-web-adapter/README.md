@@ -90,14 +90,14 @@ DS Bot 会给每个本地代理传 `mcpServers`。适配器 `initialize` **不�
 | --- | --- | --- |
 | kickoff 问候 | 会 | `[Bot team setup]` |
 | 上下文管家压缩决策 | 会 | `steward.js` 的 `STEWARD_SYSTEM` 首句 |
-| 记忆审查（个人 / 群） | 会 | `memory.js botShot`：本地代理走 `localAgentAsk`，开一个一次性 ACP 会话 |
+| 记忆审查（个人 / 群） | 会，适配器就地作答 | `memory.js botShot`：本地代理走 `localAgentAsk`，开一个一次性 ACP 会话 |
 | 学到技能 / 改 AGENTS.md 的一次性调用 | 会 | `learning.js` 的 `skillSystem` / `agentsSystem` |
 | 会话标题、压缩摘要 | 不会 | `adapter.js` 里本地生成 |
 | `aside`、`auto-review` | 不会 | `adapter.js` 直接抛 `INVALID_REQUEST` |
 
-命中直接返回 `stopReason: "refusal"`，传输层一次都不调用。要加自己的标记，写进 `CWA_INTERNAL_MARKERS`。
+kickoff、管家、学技能这几类返回 `stopReason: "refusal"`，传输层一次都不调用。要加自己的标记，写进 `CWA_INTERNAL_MARKERS`。
 
-**关于"要不要把记忆审查关掉"**：宿主的开关是插件级 `memoryReview: false`，关掉会连模型 Bot 的记忆一起关，不划算。留着也没关系——这类文本在适配器这儿就被拒了，一次都不会到 chatgpt.com，也不花额度；代价只是宿主拿到 refusal 后重试几次然后放弃，记忆不变。
+**记忆审查是就地作答，不是拒**：宿主每轮结束后都会跑一次审查，而 refusal 在宿主眼里是"审查失败"——按 30 s / 120 s / 600 s 重试，每次重试又开一个一次性 ACP 会话；在我们这条路上，一次重试就是账号里多出一个真对话（实测一下午多了三个）。审查本身的协议就是 JSON，所以适配器直接回 `{"changes":[]}`：宿主记成"已审过"，推进游标，不再重试，浏览器一次都不碰。代价是这个 Bot 的长期记忆不会由审查自动维护，它要记的东西得自己写。
 
 ## 会话与恢复
 
