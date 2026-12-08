@@ -36,7 +36,10 @@ export const FAILURE = Object.freeze({
  *   error            failure, with afterSend telling whether it got dispatched
  */
 
-const MANAGED_URL = /^https:\/\/chatgpt\.com\/c\/([^/?#]+)\/?$/
+// A conversation id is what chatgpt.com actually issues. The narrow charset matters:
+// a placeholder like `<the id from above>` would otherwise pass and be navigated to,
+// and the page answers that with its own "cannot load this conversation" error.
+const MANAGED_URL = /^https:\/\/chatgpt\.com\/c\/([A-Za-z0-9_-]+)\/?$/
 
 /** Rejects anything that is not a managed chatgpt.com conversation URL. */
 export function canonicalConversationUrl(raw) {
@@ -52,7 +55,7 @@ export function canonicalConversationUrl(raw) {
   }
   const match = MANAGED_URL.exec(raw.replace(/\/$/, ''))
   if (match === null || match[1] === undefined) {
-    throw new Error(`conversation URL must name /c/<id>: ${raw}`)
+    throw new Error(`conversation URL must name /c/<id>, with the id chatgpt.com issued: ${raw}`)
   }
   return `https://chatgpt.com/c/${match[1]}`
 }

@@ -63,14 +63,19 @@ async function runTurn({ requestId, prompt, newConversation }, turn) {
     }
     if (ready.snapshot.login === true) return await emit([failure('LOGIN_REQUIRED', 'this tab is not signed in; sign in once in the browser you use', false)])
     if (ready.snapshot.limited === true) return await emit([failure('RATE_LIMITED', 'the account is rate limited; wait for the cooldown', false)])
+    if (ready.snapshot.unavailable === true) return await emit([failure('CONVERSATION_UNAVAILABLE', 'chatgpt.com could not load this conversation; the id is stale or was never a real one', false)])
 
     const typed = api.type(prompt)
     if (typed.ok !== true) return await emit([failure('COMPOSER_REJECTED', `the composer did not accept the prompt (${typed.reason ?? 'unknown'})`, false)])
     await emit([{ type: 'state', stage: 'ready' }])
 
     if (turn.cancelled === true) return await emit([{ type: 'aborted' }])
-    const submitted = api.submit()
-    if (submitted.ok !== true) return await emit([failure('SEND_FAILED', `send did not happen (${submitted.reason ?? 'unknown'})`, false)])
+    const submitted = await api.submit()
+    if (submitted.ok !== true) {
+      // `send-uncertain` means a click landed but nothing proves it took: never resend.
+      const uncertain = submitted.reason === 'send-uncertain'
+      return await emit([failure(uncertain ? 'SEND_UNCERTAIN' : 'SEND_FAILED', `send did not happen (${submitted.reason ?? 'unknown'})`, uncertain)])
+    }
     await emit([{ type: 'state', stage: 'sent' }, { type: 'state', stage: 'generating' }])
 
     let announced = false
@@ -87,6 +92,7 @@ async function runTurn({ requestId, prompt, newConversation }, turn) {
       const live = api.snapshot()
       if (live.limited === true) return await emit([failure('RATE_LIMITED', 'the page reports a rate limit after sending', true)])
       if (live.login === true) return await emit([failure('LOGIN_REQUIRED', 'the session expired while the answer was pending', true)])
+      if (live.unavailable === true) return await emit([failure('CONVERSATION_UNAVAILABLE', 'chatgpt.com lost this conversation while the answer was pending', true)])
 
       const conversationId = conversationIdFromUrl(location.href)
       if (conversationId === undefined) continue
@@ -144,7 +150,9 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       login: snapshot.login,
       limited: snapshot.limited,
       challenge: snapshot.challenge,
+      unavailable: snapshot.unavailable,
       busy: current !== undefined,
+      inventory: api.inventory(),
     })
     return true
   }

@@ -35,6 +35,37 @@ export function pageApi() {
 
   const visible = selector => [...document.querySelectorAll(selector)].filter(node => node.offsetParent !== null)
   const normalize = value => String(value ?? '').replace(/\s+/g, ' ').trim()
+  const wait = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+  const composerNode = () => visible(COMPOSER)[0]
+  const composerText = () => {
+    const box = composerNode()
+    if (box === undefined) return ''
+    return box.tagName === 'TEXTAREA' ? box.value : box.innerText
+  }
+  const usable = node => node.disabled !== true && node.getAttribute('aria-disabled') !== 'true'
+  const describe = node => ({
+    tag: node.tagName.toLowerCase(),
+    testid: node.getAttribute('data-testid') ?? null,
+    ariaLabel: node.getAttribute('aria-label') ?? null,
+    type: node.getAttribute('type') ?? null,
+    disabled: node.disabled === true || node.getAttribute('aria-disabled') === 'true',
+    text: String(node.innerText ?? '').slice(0, 40),
+  })
+
+  // Waits for proof that a click did something. A rendered bubble, a stop button,
+  // a URL change, or a cleared composer all count; silence does not.
+  const waitForEvidence = async before => {
+    const deadline = Date.now() + 4_000
+    while (Date.now() < deadline) {
+      if (document.querySelectorAll('[data-message-author-role="user"]').length > before.bubbles) return 'message-appeared'
+      if (before.stop !== true && document.querySelector(STOP) !== null) return 'stop-appeared'
+      if (location.href !== before.url) return 'url-changed'
+      if (before.text !== '' && normalize(composerText()) === '') return 'composer-cleared'
+      await wait(120)
+    }
+    return undefined
+  }
 
   return {
     /** What a caller must know before it types or clicks. */
@@ -51,7 +82,22 @@ export function pageApi() {
         login: boxes.length === 0 && /(log in|sign up|登录|登入)/i.test(text),
         limited: /(too many requests|rate limit|请求过于频繁|稍后再试|you've reached)/i.test(text),
         challenge: /(just a moment|checking your browser|verify you are human|确认您是真人|请稍候)/i.test(`${title} ${text}`.slice(0, 5000)),
+        // chatgpt.com answers a dead conversation id with its own error page, which
+        // still has a composer; typing into it would send into nothing.
+        unavailable: /(couldn'?t load|unable to load|conversation not found|无法加载|会话不存在)/i.test(text),
         title,
+      }
+    },
+
+    /** Every candidate the send step can see, for a human to compare against the page. */
+    inventory() {
+      return {
+        url: location.href,
+        composerCount: visible(COMPOSER).length,
+        composerChars: composerText().length,
+        composerTag: composerNode()?.tagName?.toLowerCase() ?? null,
+        sendCandidates: [...document.querySelectorAll(SEND)].map(describe),
+        stopCandidates: [...document.querySelectorAll(STOP)].map(describe),
       }
     },
 
@@ -73,18 +119,53 @@ export function pageApi() {
         document.execCommand('delete', false, null)
         for (let at = 0; at < value.length; at += 1500) document.execCommand('insertText', false, value.slice(at, at + 1500))
       }
+      // A controlled composer listens for `input` to enable its send button. The
+      // synthetic event is harmless when the browser already fired one, and it is
+      // the difference between a live button and a grey one when it did not.
+      box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }))
       const read = box.tagName === 'TEXTAREA' ? box.value : box.innerText
       if (normalize(read) !== normalize(value)) return { ok: false, reason: 'composer-mismatch', read: normalize(read).slice(0, 120) }
       return { ok: true, chars: value.length }
     },
 
-    /** Click send exactly once. A disabled or missing button is a before-send failure. */
-    submit() {
-      const buttons = visible(SEND)
-      const button = buttons.find(node => node.getAttribute('aria-disabled') !== 'true' && node.disabled !== true)
-      if (button === undefined) return { ok: false, reason: buttons.length > 0 ? 'send-disabled' : 'send-missing' }
-      button.click()
-      return { ok: true, clicked: true }
+    /**
+     * Click send exactly once, and only when the button is actually usable.
+     *
+     * The send button enables a tick after the text lands, so clicking the first
+     * visible candidate can hit a disabled button and silently do nothing: the
+     * text stays in the composer and nothing is sent. So this waits for a usable
+     * candidate, clicks once, and then demands evidence that something happened.
+     * The click is never repeated, because a second click is a second message.
+     *
+     * A click with no evidence is split in two, because the difference decides
+     * whether a retry is safe: if the composer still holds the same text, the
+     * click did nothing; if it changed, the outcome is unknown.
+     */
+    async submit() {
+      if (normalize(composerText()) === '') return { ok: false, reason: 'composer-empty' }
+      const deadline = Date.now() + 3_000
+      let reason = 'send-missing'
+      while (Date.now() < deadline) {
+        const candidates = visible(SEND)
+        const button = candidates.find(usable)
+        if (button === undefined) {
+          reason = candidates.length > 0 ? 'send-disabled' : 'send-missing'
+          await wait(120)
+          continue
+        }
+        const before = {
+          text: normalize(composerText()),
+          url: location.href,
+          stop: document.querySelector(STOP) !== null,
+          bubbles: document.querySelectorAll('[data-message-author-role="user"]').length,
+        }
+        button.click()
+        const evidence = await waitForEvidence(before)
+        if (evidence !== undefined) return { ok: true, clicked: describe(button), evidence }
+        const stillThere = normalize(composerText()) === before.text
+        return { ok: false, reason: stillThere ? 'send-ignored' : 'send-uncertain', clicked: describe(button) }
+      }
+      return { ok: false, reason }
     },
 
     stop() {
@@ -120,7 +201,7 @@ export function callScript(method, args = []) {
   return `window.__chatgptWebAdapter[${JSON.stringify(method)}](${args.map(argument => JSON.stringify(argument)).join(', ')})`
 }
 
-const MANAGED_URL = /^https:\/\/chatgpt\.com\/c\/([^/?#]+)\/?$/
+const MANAGED_URL = /^https:\/\/chatgpt\.com\/c\/([A-Za-z0-9_-]+)\/?$/
 
 export function conversationIdFromUrl(url) {
   const match = MANAGED_URL.exec(String(url ?? ''))

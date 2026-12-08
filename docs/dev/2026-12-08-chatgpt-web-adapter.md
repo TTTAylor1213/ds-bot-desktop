@@ -60,7 +60,7 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 ## 验证
 
-`node --test` 49 项，全部离线：
+`node --test` 52 项，全部离线：
 
 - initialize 不声明 MCP / 不收图片；
 - `session/new` 带 `mcpServers` 被忽略且成功；
@@ -115,7 +115,17 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 `pageApi()` 的重构代价：原来 5 个字符串脚本（`snapshotScript`/`typeScript`/…）变成"一个自包含工厂 + 两个序列化辅助"。CDP 侧改为 `installScript()` 一次、之后 `callScript(method, args)`；导航会让页面里的 API 消失，所以 `openChatgptPage` 在 `navigate()` 后重置安装标记并在 `PAGE_SCRIPT` 失败时重装一次。
 
-验证：49 项离线测试（新增 12 项 hub/扩展协议：无人接手 → `EXTENSION_GONE afterSend:false`、发送后消失 → `afterSend:true`、abort 作为命令下发、web Origin 被拒、`BridgeTransport` 端到端、生成文件与源一致）。真账号整轮仍需用户在自己浏览器里跑 `dev/extension-turn.mjs --send`。
+验证：49 项离线测试当时已过（新增 12 项 hub/扩展协议：无人接手 → `EXTENSION_GONE afterSend:false`、发送后消失 → `afterSend:true`、abort 作为命令下发、web Origin 被拒、`BridgeTransport` 端到端、生成文件与源一致）；下一节两个真机问题修完后为 52 项。
+
+## 首次真人运行时暴露的三个问题
+
+用户在真机上跑第二轮（续接）时：文字写进了输入框但没发出去，随后标签页变成"无法加载此会话"。
+
+1. **点到了灰按钮**。受控输入框的发送按钮在文字落入后晚一拍才可用，旧实现取"第一个可见候选"，disabled 时不跳过也不等待，于是点击静默失败——表现就是"文字在、没发"。现改为：等可用候选（3 秒），点一次，然后要求证据（新 user 气泡 / 出现 Stop / URL 变化 / 输入框清空，4 秒）。拿不到证据再分叉：文字还在 → `send-ignored`（没发，可重试）；文字变了 → `send-uncertain`（未知，绝不重发）。点击永不重复，因为第二次点击就是第二条消息。
+2. **占位符被当成会话 id**。`https://chatgpt.com/c/<上面的id>` 这种会被旧正则放过，插件照着导航，`chatgpt.com` 就返回它自己的错误页，而那个错误页**仍然有输入框**，于是能继续往里写字。现改为 id 字符集限定 `[A-Za-z0-9_-]+`（`canonicalConversationUrl` 与 `conversationIdFromUrl` 同步收紧），并且页面侧识别错误页（`CONVERSATION_UNAVAILABLE`），在输入前就停。
+3. **受控输入框可能不认 `execCommand`**。补一个合成 `InputEvent('input')`，让 React 看到变化；否则按钮会一直灰着，问题 1 的等待逻辑只会如实报 `send-disabled`。
+
+测试从 49 增至 52（`send-uncertain` 归为不可重试、错误页在输入前停、占位符被拒）。
 
 ## 未决
 

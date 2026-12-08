@@ -147,6 +147,16 @@ transport.dispose()          // Promise<void>
 3. **页面逻辑只有一份**。`src/browser/chatgpt-page.js` 的 `pageApi()` 是自包含函数：CDP 用 `toString()` 把它塞进页面，插件把它编译进 content script。改"写入—读回—只点一次"只改这一处，`npm run check:extension` 会在 `extension/page-lib.js` 落后时报错。
 4. **web 页面不能驱动这个端口**。带非 `chrome-extension://` Origin 的请求直接 403，免得随便哪个标签页就能让你的浏览器发消息。
 
+**发送这一步不认"点过就算"**：先等按钮真正可用（受控输入框常晚一拍才放开），再点一次，点完必须拿到证据——新气泡、出现 Stop、URL 变化、输入框清空，四者之一。拿不到证据就分两种，因为差别决定能不能重试：
+
+| 现象 | 返回 | 能不能重试 |
+| --- | --- | --- |
+| 输入框里还是原来那段文字 | `send-ignored` | 能，什么都没发 |
+| 输入框变了但没有其它证据 | `send-uncertain` | 不能，结果未知 |
+| 按钮一直灰着 | `send-disabled` | 能 |
+
+同理，`chatgpt.com` 打不开某个会话（页面自己显示"无法加载此会话"）时返回 `CONVERSATION_UNAVAILABLE` 并且**一个字都不输入**；会话 id 的字符集收紧了，`https://chatgpt.com/c/<上面的id>` 这种占位符在传参阶段就被拒绝，不会再去导航。
+
 装插件（一次性）：Chrome 打开 `chrome://extensions` → 打开"开发者模式" → "加载已解压的扩展程序" → 选 `chatgpt-web-adapter/extension`。
 
 自己测一轮，不用 DS Bot：

@@ -73,7 +73,21 @@ test('echoPrompt lets a caller prove what the transport received', async () => {
 
 test('only managed chatgpt.com conversation URLs are accepted', () => {
   assert.equal(canonicalConversationUrl('https://chatgpt.com/c/abc-123/'), 'https://chatgpt.com/c/abc-123')
+  assert.equal(canonicalConversationUrl('https://chatgpt.com/c/6b17ca21-0d90-83e8-8efe-aa3aed187be7'), 'https://chatgpt.com/c/6b17ca21-0d90-83e8-8efe-aa3aed187be7')
   for (const bad of ['http://chatgpt.com/c/x', 'https://evil.com/c/x', 'https://chatgpt.com/g/x', 'https://chatgpt.com/c/']) {
     assert.throws(() => canonicalConversationUrl(bad), /conversation URL/)
+  }
+})
+
+test('a placeholder is not a conversation id', () => {
+  // The failure this prevents: navigating the tab to a literal `<the id from above>`
+  // and getting chatgpt.com's own "cannot load this conversation" page.
+  for (const placeholder of [
+    'https://chatgpt.com/c/<上面的id>',
+    'https://chatgpt.com/c/<id>',
+    'https://chatgpt.com/c/上面的id',
+    'https://chatgpt.com/c/abc 123',
+  ]) {
+    assert.throws(() => canonicalConversationUrl(placeholder), /conversation URL/)
   }
 })

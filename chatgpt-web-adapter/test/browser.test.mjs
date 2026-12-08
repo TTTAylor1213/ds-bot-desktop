@@ -49,10 +49,11 @@ function payloadFor({ state, text = '' }, conversationId = 'conv-1') {
 }
 
 class FakePage {
-  constructor({ login = false, limited = false, typeResult, submitResult, replies = [] } = {}) {
+  constructor({ login = false, limited = false, unavailable = false, typeResult, submitResult, replies = [] } = {}) {
     this.url = 'https://chatgpt.com/'
     this.login = login
     this.limited = limited
+    this.unavailable = unavailable
     this.hasComposer = !login
     this.typeResult = typeResult
     this.submitResult = submitResult
@@ -65,7 +66,7 @@ class FakePage {
   }
 
   async snapshot() {
-    return { url: this.url, hasComposer: this.hasComposer, stop: false, login: this.login, limited: this.limited, title: 'ChatGPT' }
+    return { url: this.url, hasComposer: this.hasComposer, stop: false, login: this.login, limited: this.limited, unavailable: this.unavailable, title: 'ChatGPT' }
   }
 
   async navigate(url) {
@@ -149,6 +150,30 @@ test('a send that never happened is retryable', async () => {
   const events = await collect(transportFor(page).generate({ requestId: 'r5', sessionId: 's1', prompt: 'x' }))
   assert.equal(events.find(event => event.type === 'error').code, CDP_CODES.SEND_FAILED)
   assert.equal(page.submits, 1)
+})
+
+test('a click with no proof of sending is uncertain, not retryable', async () => {
+  const page = new FakePage({ submitResult: { ok: false, reason: 'send-uncertain' } })
+  const events = await collect(transportFor(page).generate({ requestId: 'r5b', sessionId: 's1', prompt: 'x' }))
+  const error = events.find(event => event.type === 'error')
+  assert.equal(error.code, CDP_CODES.SEND_UNCERTAIN)
+  assert.equal(error.afterSend, true)
+  assert.equal(page.submits, 1)
+})
+
+test('a conversation chatgpt.com cannot load stops before anything is typed', async () => {
+  const page = new FakePage({ unavailable: true })
+  const events = await collect(transportFor(page).generate({
+    requestId: 'r5c',
+    sessionId: 's1',
+    conversationUrl: 'https://chatgpt.com/c/conv-1',
+    prompt: 'x',
+  }))
+  const error = events.find(event => event.type === 'error')
+  assert.equal(error.code, CDP_CODES.CONVERSATION_UNAVAILABLE)
+  assert.equal(error.afterSend, false)
+  assert.deepEqual(page.types, [])
+  assert.equal(page.submits, 0)
 })
 
 test('an interrupted answer after sending is uncertain, never retried', async () => {

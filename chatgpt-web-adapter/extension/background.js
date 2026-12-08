@@ -103,6 +103,12 @@ async function handleGenerate(context, command) {
     return
   }
   const wanted = new URL(command.conversationUrl ?? CHATGPT_URL).href
+  if (!wanted.startsWith('https://chatgpt.com/')) {
+    await postEvents(context, command.requestId, [
+      { type: 'error', code: 'BAD_URL', message: `refusing to navigate this tab to ${wanted}`, afterSend: false },
+    ])
+    return
+  }
   if (new URL(tab.url ?? CHATGPT_URL).href !== wanted) {
     const loading = waitForLoad(tab.id)
     await chrome.tabs.update(tab.id, { url: wanted })

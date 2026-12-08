@@ -16,10 +16,12 @@ import { STAGE } from '../transport/transport.js'
 
 export const CDP_CODES = Object.freeze({
   LOGIN_REQUIRED: 'LOGIN_REQUIRED',
+  CONVERSATION_UNAVAILABLE: 'CONVERSATION_UNAVAILABLE',
   CHALLENGE: 'CHALLENGE',
   PAGE_TIMEOUT: 'PAGE_TIMEOUT',
   COMPOSER_REJECTED: 'COMPOSER_REJECTED',
   SEND_FAILED: 'SEND_FAILED',
+  SEND_UNCERTAIN: 'SEND_UNCERTAIN',
   RATE_LIMITED: 'RATE_LIMITED',
   INCOMPLETE: 'INCOMPLETE',
   MAX_TOKENS: 'MAX_TOKENS',
@@ -125,6 +127,10 @@ export class CdpTransport {
         yield fail(CDP_CODES.RATE_LIMITED, 'the account is rate limited; the next attempt waits for the cooldown', false)
         return
       }
+      if (ready.unavailable === true) {
+        yield fail(CDP_CODES.CONVERSATION_UNAVAILABLE, 'chatgpt.com could not load this conversation; the id is stale or was never a real one', false)
+        return
+      }
       const gate = await this.#throttle?.check().catch(() => undefined)
       if (gate?.blocked === true) {
         yield fail(CDP_CODES.RATE_LIMITED, `account cooldown: retry in ${Math.ceil(gate.retryAfterMs / 60_000)} min`, false)
@@ -144,7 +150,14 @@ export class CdpTransport {
       }
       const submitted = await page.submit()
       if (submitted?.ok !== true) {
-        yield fail(CDP_CODES.SEND_FAILED, `send did not happen (${submitted?.reason ?? 'unknown'})`, false)
+        // `send-uncertain` means a click happened but nothing proves it landed:
+        // that is the never-resend case, whatever the reason string says.
+        const uncertain = submitted?.reason === 'send-uncertain'
+        yield fail(
+          uncertain ? CDP_CODES.SEND_UNCERTAIN : CDP_CODES.SEND_FAILED,
+          `send did not happen (${submitted?.reason ?? 'unknown'})`,
+          uncertain,
+        )
         return
       }
       yield next({ type: 'state', stage: STAGE.SENT })
@@ -172,6 +185,10 @@ export class CdpTransport {
         }
         if (snapshot?.login) {
           yield fail(CDP_CODES.LOGIN_REQUIRED, 'the session expired while the answer was pending', true)
+          return
+        }
+        if (snapshot?.unavailable === true) {
+          yield fail(CDP_CODES.CONVERSATION_UNAVAILABLE, 'chatgpt.com lost this conversation while the answer was pending', true)
           return
         }
         const conversationId = conversationIdFromUrl(snapshot?.url ?? '')
