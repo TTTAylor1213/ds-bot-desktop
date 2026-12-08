@@ -127,6 +127,18 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 测试从 49 增至 52（`send-uncertain` 归为不可重试、错误页在输入前停、占位符被拒）。
 
+修完后同一晚在用户自己的登录态里跑通一次**续接**：
+
+```
+{"ok":true,"phase":"attached","client":{…,"tabUrl":"https://chatgpt.com/c/6b17ca21-…"}}
+{"ok":true,"phase":"complete","text":"例如，银行的两台服务器因网络故障无法同步账户余额…"}
+{"ok":true,"phase":"summary","outcome":"complete","submissions":1}
+```
+
+判定要点：只提交一次；未出现 `session-ready`（续接不宣布新会话）；答复内容真是接着上一轮的 CAP 讨论，不是重新解释一遍——所以"读回的是这条会话的答复"而不是任意文本。
+
+仍未验：新会话路径（`session-ready` + 导航到 `/`）、扩展通路的取消、接进 DS Bot 后的群内实测。
+
 ## 未决
 
 1. **真实传输**：已选扩展路线并落地，剩下的是真账号整轮（用户登录态下的写入→提交→读回复→续接）与 DS Bot 接线后的群内实测。C2（Electron 内建 Chromium）仍只需实现对 `BridgeTransport` 的四个端点。
