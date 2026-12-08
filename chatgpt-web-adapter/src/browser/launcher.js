@@ -9,13 +9,7 @@ import { readFile, rm } from 'node:fs/promises'
 import { mkdir } from 'node:fs/promises'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { CdpConnection, evaluate } from './cdp-connection.js'
-import {
-  conversationScript,
-  snapshotScript,
-  stopScript,
-  submitScript,
-  typeScript,
-} from './chatgpt-page.js'
+import { callScript, installScript } from './chatgpt-page.js'
 import { devToolsActivePortPath, launchArgs, parseDevToolsActivePort, pickBrowser } from './find-browser.js'
 
 async function readPortFile(profileDir) {
@@ -100,25 +94,44 @@ export async function openChatgptPage({ wsUrl, log = () => {}, WebSocketImpl }) 
   await connection.send('Page.enable', {}, { timeoutMs: 10_000 })
   await connection.send('Runtime.enable', {}, { timeoutMs: 10_000 })
   const run = (script, options) => evaluate(connection, script, options)
+  // The API lives on the page, so a navigation throws it away; reinstall lazily and
+  // retry once, because the page can also reload itself between two calls.
+  let installed = false
+  const call = async (method, args, options) => {
+    if (!installed) {
+      await run(installScript(), { timeoutMs: 15_000 })
+      installed = true
+    }
+    try {
+      return await run(callScript(method, args), options)
+    } catch (error) {
+      if (installed !== true || error?.code !== 'PAGE_SCRIPT') throw error
+      installed = false
+      await run(installScript(), { timeoutMs: 15_000 })
+      installed = true
+      return await run(callScript(method, args), options)
+    }
+  }
   return {
     connection,
     async snapshot() {
-      return await run(snapshotScript(), { timeoutMs: 15_000 })
+      return await call('snapshot', [], { timeoutMs: 15_000 })
     },
     async navigate(url) {
+      installed = false
       await connection.send('Page.navigate', { url }, { timeoutMs: 20_000 })
     },
     async type(text) {
-      return await run(typeScript(text), { timeoutMs: 30_000 })
+      return await call('type', [text], { timeoutMs: 30_000 })
     },
     async submit() {
-      return await run(submitScript(), { timeoutMs: 15_000 })
+      return await call('submit', [], { timeoutMs: 15_000 })
     },
     async stop() {
-      return await run(stopScript(), { timeoutMs: 10_000 })
+      return await call('stop', [], { timeoutMs: 10_000 })
     },
     async conversation(conversationId) {
-      return await run(conversationScript(conversationId), { timeoutMs: 20_000 })
+      return await call('conversation', [conversationId], { timeoutMs: 20_000 })
     },
     async currentUrl() {
       const result = await connection.send('Runtime.evaluate', { expression: 'location.href', returnByValue: true }, { timeoutMs: 10_000 })
