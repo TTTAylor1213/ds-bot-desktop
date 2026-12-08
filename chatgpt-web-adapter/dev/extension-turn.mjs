@@ -66,6 +66,7 @@ try {
       transport = new BridgeTransport({ url: started.url, log })
       const requestId = `ext-${Date.now()}`
       let outcome = 'none'
+      let submissions = 0
       let cancelling
       for await (const event of transport.generate({
         requestId,
@@ -74,6 +75,7 @@ try {
         prompt: prompt.trim(),
       })) {
         if (event.type === 'state') {
+          if (event.stage === 'sent') submissions += 1
           // Cancelling is only meaningful after the send; before that it is a no-op.
           if (event.stage === 'sent' && Number.isFinite(cancelAfterMs) && cancelling === undefined) {
             cancelling = setTimeout(() => {
@@ -99,7 +101,7 @@ try {
         }
       }
       clearTimeout(cancelling)
-      say({ ok: outcome === 'complete', phase: 'summary', outcome, submissions: 1 })
+      say({ ok: outcome === 'complete', phase: 'summary', outcome, submissions })
     }
   }
 } catch (error) {

@@ -63,7 +63,7 @@ function pageApi() {
   // Waits for proof that a click did something. A rendered bubble, a stop button,
   // a URL change, or a cleared composer all count; silence does not.
   const waitForEvidence = async before => {
-    const deadline = Date.now() + 4_000
+    const deadline = Date.now() + 10_000
     while (Date.now() < deadline) {
       if (document.querySelectorAll('[data-message-author-role="user"]').length > before.bubbles) return 'message-appeared'
       if (before.stop !== true && document.querySelector(STOP) !== null) return 'stop-appeared'
@@ -102,6 +102,7 @@ function pageApi() {
       // A cloudflare-style interstitial is neither a login form nor a rate limit.
       return {
         url: location.href,
+        readyState: document.readyState,
         hasComposer: boxes.length > 0,
         stop,
         login: boxes.length === 0 && /(log in|sign up|登录|登入)/i.test(text),
@@ -130,28 +131,36 @@ function pageApi() {
     /**
      * Clear, insert in chunks, then read back and compare, so a half-written
      * composer is never submitted as if it were whole.
+     *
+     * A page that is still hydrating can reset the composer a moment after the
+     * insert lands: the text was there, the click then hit a composer that React
+     * had already rebuilt, and nothing was sent. Retrying the insert before any
+     * click is safe, so this re-types once when the text does not stick.
      */
-    type(text) {
-      const box = visible(COMPOSER)[0]
-      if (box === undefined) return { ok: false, reason: 'composer-missing' }
+    async type(text) {
       const value = String(text ?? '')
-      box.focus()
-      if (box.tagName === 'TEXTAREA') {
-        const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
-        setter.call(box, '')
-        for (let at = 0; at < value.length; at += 1500) setter.call(box, box.value + value.slice(at, at + 1500))
-      } else {
-        document.execCommand('selectAll', false, null)
-        document.execCommand('delete', false, null)
-        for (let at = 0; at < value.length; at += 1500) document.execCommand('insertText', false, value.slice(at, at + 1500))
+      if (composerNode() === undefined) return { ok: false, reason: 'composer-missing' }
+      for (let attempt = 1; attempt <= 2; attempt += 1) {
+        const box = composerNode()
+        if (box === undefined) return { ok: false, reason: 'composer-missing' }
+        box.focus()
+        if (box.tagName === 'TEXTAREA') {
+          const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set
+          setter.call(box, '')
+          for (let at = 0; at < value.length; at += 1500) setter.call(box, box.value + value.slice(at, at + 1500))
+        } else {
+          document.execCommand('selectAll', false, null)
+          document.execCommand('delete', false, null)
+          for (let at = 0; at < value.length; at += 1500) document.execCommand('insertText', false, value.slice(at, at + 1500))
+        }
+        // A controlled composer listens for `input` to enable its send button. The
+        // synthetic event is harmless when the browser already fired one, and it is
+        // the difference between a live button and a grey one when it did not.
+        box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }))
+        await wait(attempt === 1 ? 400 : 200)
+        if (normalize(composerText()) === normalize(value)) return { ok: true, chars: value.length, attempt }
       }
-      // A controlled composer listens for `input` to enable its send button. The
-      // synthetic event is harmless when the browser already fired one, and it is
-      // the difference between a live button and a grey one when it did not.
-      box.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText', data: value }))
-      const read = box.tagName === 'TEXTAREA' ? box.value : box.innerText
-      if (normalize(read) !== normalize(value)) return { ok: false, reason: 'composer-mismatch', read: normalize(read).slice(0, 120) }
-      return { ok: true, chars: value.length }
+      return { ok: false, reason: 'composer-mismatch', read: normalize(composerText()).slice(0, 120) }
     },
 
     /**
@@ -169,29 +178,44 @@ function pageApi() {
      */
     async submit() {
       if (normalize(composerText()) === '') return { ok: false, reason: 'composer-empty' }
-      const deadline = Date.now() + 3_000
-      let reason = 'send-missing'
-      while (Date.now() < deadline) {
-        const candidates = visible(SEND)
-        const button = candidates.find(usable)
-        if (button === undefined) {
-          reason = candidates.length > 0 ? 'send-disabled' : 'send-missing'
-          await wait(120)
-          continue
-        }
-        const before = {
-          text: normalize(composerText()),
-          url: location.href,
-          stop: document.querySelector(STOP) !== null,
-          bubbles: document.querySelectorAll('[data-message-author-role="user"]').length,
-        }
-        button.click()
-        const evidence = await waitForEvidence(before)
-        if (evidence !== undefined) return { ok: true, clicked: describe(button), evidence }
-        const stillThere = normalize(composerText()) === before.text
-        return { ok: false, reason: stillThere ? 'send-ignored' : 'send-uncertain', clicked: describe(button) }
+      const details = () => ({
+        url: location.href,
+        readyState: document.readyState,
+        composerChars: composerText().length,
+        userBubbles: document.querySelectorAll('[data-message-author-role="user"]').length,
+      })
+      const pick = excluded => visible(SEND).find(node => usable(node) && !excluded.includes(node))
+
+      const enableDeadline = Date.now() + 3_000
+      let button = pick([])
+      while (button === undefined && Date.now() < enableDeadline) {
+        await wait(120)
+        button = pick([])
       }
-      return { ok: false, reason }
+      if (button === undefined) return { ok: false, reason: visible(SEND).length > 0 ? 'send-disabled' : 'send-missing' }
+
+      const before = {
+        text: normalize(composerText()),
+        url: location.href,
+        stop: document.querySelector(STOP) !== null,
+        bubbles: document.querySelectorAll('[data-message-author-role="user"]').length,
+      }
+      button.click()
+      const evidence = await waitForEvidence(before)
+      if (evidence !== undefined) return { ok: true, clicked: describe(button), evidence }
+      // The composer changing is the only sign that could mean "it went"; keep it
+      // out of the retry path.
+      if (normalize(composerText()) !== before.text) return { ok: false, reason: 'send-uncertain', clicked: describe(button), details: details() }
+
+      // The text is untouched, so nothing was sent: one different candidate is safe.
+      const other = pick([button])
+      if (other !== undefined) {
+        other.click()
+        const second = await waitForEvidence(before)
+        if (second !== undefined) return { ok: true, clicked: describe(other), evidence: second }
+        if (normalize(composerText()) !== before.text) return { ok: false, reason: 'send-uncertain', clicked: describe(other), details: details() }
+      }
+      return { ok: false, reason: 'send-ignored', clicked: describe(button), details: details() }
     },
 
     /**
