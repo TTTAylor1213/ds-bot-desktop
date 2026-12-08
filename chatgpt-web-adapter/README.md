@@ -84,13 +84,20 @@ DS Bot 会给每个本地代理传 `mcpServers`。适配器 `initialize` **不�
 
 ### 3. 内部辅助调用不外发
 
-宿主自己的房子事不该花掉账号的下一条消息：
+宿主自己的家务事不该花掉账号的下一条消息。**哪些真会到达适配器**是照着宿主源码确认的，不是猜的：
 
-- 新 Bot 的 kickoff 问候（`[Bot team setup]`）
-- 上下文管家的压缩决策（`STEWARD_SYSTEM` 首句）
-- 记忆审查、模型探测（探测不产生 prompt，天然安全）
+| 宿主调用 | 会不会到达适配器 | 依据 |
+| --- | --- | --- |
+| kickoff 问候 | 会 | `[Bot team setup]` |
+| 上下文管家压缩决策 | 会 | `steward.js` 的 `STEWARD_SYSTEM` 首句 |
+| 记忆审查（个人 / 群） | 会 | `memory.js botShot`：本地代理走 `localAgentAsk`，开一个一次性 ACP 会话 |
+| 学到技能 / 改 AGENTS.md 的一次性调用 | 会 | `learning.js` 的 `skillSystem` / `agentsSystem` |
+| 会话标题、压缩摘要 | 不会 | `adapter.js` 里本地生成 |
+| `aside`、`auto-review` | 不会 | `adapter.js` 直接抛 `INVALID_REQUEST` |
 
 命中直接返回 `stopReason: "refusal"`，传输层一次都不调用。要加自己的标记，写进 `CWA_INTERNAL_MARKERS`。
+
+**关于"要不要把记忆审查关掉"**：宿主的开关是插件级 `memoryReview: false`，关掉会连模型 Bot 的记忆一起关，不划算。留着也没关系——这类文本在适配器这儿就被拒了，一次都不会到 chatgpt.com，也不花额度；代价只是宿主拿到 refusal 后重试几次然后放弃，记忆不变。
 
 ## 会话与恢复
 

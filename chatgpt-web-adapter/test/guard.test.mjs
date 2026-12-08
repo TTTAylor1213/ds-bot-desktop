@@ -45,6 +45,27 @@ test('memory review and model probes are likewise internal', () => {
   assert.equal(verdict.internal, true)
 })
 
+test('the real memory review text the host sends is refused', () => {
+  // Copied from a live review request: on a local-agent route the host asks through
+  // localAgentAsk, which opens a one-off ACP session, so this text really arrives.
+  const own = `You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user. After each turn of a conversation you read the new messages and decide what the Bot should still know in its later conversations, which will not have these messages. Most turns hold nothing worth keeping.
+
+Reply with one JSON object and nothing else: {"changes": […]}, with an empty list when nothing should change.
+
+The Bot: 翻译官 chatgpt, Communication Liaison.`
+  assert.equal(inspectPrompt(own).internal, true)
+  assert.equal(inspectPrompt(own).reason.startsWith('internal marker'), true)
+
+  const group = 'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user. The members read it in their later conversations in this group.'
+  assert.equal(inspectPrompt(group).internal, true)
+
+  const skill = 'You review a stretch of finished work by an AI Bot and decide whether it taught a skill worth keeping.'
+  assert.equal(inspectPrompt(skill).internal, true)
+
+  const project = "You review a stretch of finished work that AI Bots did in one project folder, and decide whether the project's AGENTS.md should change."
+  assert.equal(inspectPrompt(project).internal, true)
+})
+
 test('an empty prompt is refused instead of sent', () => {
   const verdict = inspectPrompt('   ')
   assert.equal(verdict.internal, true)

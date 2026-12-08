@@ -13,11 +13,28 @@
 export const PRIVATE_BRIEF_HEADER = 'Your own chat with the user so far (latest messages, oldest first; private, so share only what the group needs):'
 export const PRIVATE_BRIEF_FOOTER = 'This brief does not change. Call read_own_chat when you need something newer or older from your own chat.'
 
-// A greeting held for a new Bot, and the steward's request (steward.js
-// STEWARD_SYSTEM opens with this sentence).
+// Housekeeping the host runs on a Bot that is on a local-agent route. These are
+// not consultations, and each one would otherwise spend a real chatgpt.com message.
+//
+// What reaches a custom ACP agent this way was checked in the host source:
+//   local-agents/adapter.js  session-title and compaction answer locally, aside and
+//                            auto-review are rejected, so they never become a prompt.
+//   memory.js botShot        a local route uses localAgentAsk, i.e. a one-off ACP
+//                            session: the memory review and the two learning one-shots
+//                            DO arrive here as session/prompt. Those four openings are
+//                            below.
 export const DEFAULT_INTERNAL_MARKERS = Object.freeze([
   '[Bot team setup]',
+  // steward.js STEWARD_SYSTEM
   "You are the context steward of an AI assistant's long-running conversation.",
+  // memory-copy.js reviewSystem, own memory
+  'You keep the long-term memory of one Bot in DS Bot, an app where a team of AI Bots works for the user.',
+  // memory-copy.js reviewSystem, group memory
+  'You keep the long-term memory of one group chat in DS Bot, an app where a team of AI Bots works for the user.',
+  // learning.js skillSystem
+  'You review a stretch of finished work by an AI Bot and decide whether it taught a skill worth keeping.',
+  // learning.js agentsSystem
+  "You review a stretch of finished work that AI Bots did in one project folder, and decide whether the project's AGENTS.md should change.",
 ])
 
 function cutBrief(text) {
