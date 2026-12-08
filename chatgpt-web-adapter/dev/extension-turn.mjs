@@ -5,9 +5,11 @@
 //   node chatgpt-web-adapter/dev/extension-turn.mjs                      (attach only)
 //   node chatgpt-web-adapter/dev/extension-turn.mjs --send "用一句话解释 CAP"
 //   node chatgpt-web-adapter/dev/extension-turn.mjs --send --conversation-url https://chatgpt.com/c/xxx "继续"
+//   node chatgpt-web-adapter/dev/extension-turn.mjs --send --cancel-after 4000 "这轮会被取消"
 //
 // Without --send it never types and never clicks: it only proves that the extension
-// is attached and which tab it would drive.
+// is attached and which tab it would drive. --cancel-after cancels the turn that
+// many milliseconds after the send, so the stop path can be checked by hand.
 
 import { ExtensionHub } from '../src/extension/hub.js'
 import { BridgeTransport } from '../src/transport/bridge.js'
@@ -19,10 +21,11 @@ const value = name => {
   const at = args.indexOf(`--${name}`)
   return at === -1 ? undefined : args[at + 1]
 }
-const prompt = args.find(argument => !argument.startsWith('--') && argument !== value('conversation-url') && argument !== value('port') && argument !== value('wait'))
+const prompt = args.find(argument => !argument.startsWith('--') && argument !== value('conversation-url') && argument !== value('port') && argument !== value('wait') && argument !== value('cancel-after'))
 const wantsSend = flag('send')
 const port = Number.parseInt(value('port') ?? '8791', 10)
 const waitSeconds = Number.parseInt(value('wait') ?? '30', 10)
+const cancelAfterMs = Number.parseInt(value('cancel-after') ?? '', 10)
 const conversationUrl = value('conversation-url') === undefined ? undefined : canonicalConversationUrl(value('conversation-url'))
 
 const log = (level, message, fields = {}) => console.error(JSON.stringify({ level, message, ...fields }))
@@ -63,13 +66,24 @@ try {
       transport = new BridgeTransport({ url: started.url, log })
       const requestId = `ext-${Date.now()}`
       let outcome = 'none'
+      let cancelling
       for await (const event of transport.generate({
         requestId,
         sessionId: 'extension-turn',
         ...(conversationUrl === undefined ? {} : { conversationUrl }),
         prompt: prompt.trim(),
       })) {
-        if (event.type === 'state') continue
+        if (event.type === 'state') {
+          // Cancelling is only meaningful after the send; before that it is a no-op.
+          if (event.stage === 'sent' && Number.isFinite(cancelAfterMs) && cancelling === undefined) {
+            cancelling = setTimeout(() => {
+              log('info', 'cancelling the turn', { requestId, afterMs: cancelAfterMs })
+              transport.abort(requestId).catch(() => {})
+            }, cancelAfterMs)
+            cancelling.unref?.()
+          }
+          continue
+        }
         say({ ok: event.type === 'complete', phase: event.type, ...event })
         if (event.type === 'complete') outcome = 'complete'
         if (event.type === 'error') {
@@ -81,6 +95,7 @@ try {
           process.exitCode = 1
         }
       }
+      clearTimeout(cancelling)
       say({ ok: outcome === 'complete', phase: 'summary', outcome, submissions: 1 })
     }
   }
