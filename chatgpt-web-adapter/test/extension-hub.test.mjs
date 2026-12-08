@@ -200,6 +200,17 @@ test('the extension transport hosts a hub and reports it as unreachable until on
   assert.equal(health.driver, 'chrome-extension')
 })
 
+test('only one adapter process may own the hub port', async t => {
+  const first = await startHub(t)
+  const second = new ExtensionHub({ port: first.port, log: () => {} })
+  t.after(() => second.stop())
+  await assert.rejects(second.start(), error => {
+    assert.equal(error.code, 'HUB_PORT_TAKEN')
+    assert.match(error.message, /only one may/)
+    return true
+  })
+})
+
 test('the generated extension page library matches its source', async () => {
   const generated = await readFile(new URL('../extension/page-lib.js', import.meta.url), 'utf8')
   assert.equal(generated, await render())

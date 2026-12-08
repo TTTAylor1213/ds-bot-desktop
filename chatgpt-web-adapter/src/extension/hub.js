@@ -89,9 +89,20 @@ export class ExtensionHub {
       })
     })
     await new Promise((resolve, reject) => {
-      this.#server.once('error', reject)
+      const onError = error => {
+        this.#server.off('error', onError)
+        if (error?.code === 'EADDRINUSE') {
+          reject(Object.assign(
+            new Error(`port ${this.#port} is already taken: another adapter process owns the hub, and only one may (point both adviser Bots at the same custom agent)`),
+            { code: 'HUB_PORT_TAKEN' },
+          ))
+          return
+        }
+        reject(error)
+      }
+      this.#server.once('error', onError)
       this.#server.listen(this.#port, this.#host, () => {
-        this.#server.off('error', reject)
+        this.#server.off('error', onError)
         resolve()
       })
     })
