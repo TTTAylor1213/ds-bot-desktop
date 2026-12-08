@@ -55,6 +55,12 @@ export function loadConfig({ env = process.env, argv = process.argv.slice(2), wa
       pollMs: intOr(env.CWA_BRIDGE_POLL_MS ?? file.bridge?.pollMs, 250),
       requestTimeoutMs: intOr(env.CWA_BRIDGE_TIMEOUT_MS ?? file.bridge?.requestTimeoutMs, 15_000),
     },
+    // The extension route: the adapter hosts this port and the extension attaches.
+    extension: {
+      port: intOr(env.CWA_EXT_PORT ?? file.extension?.port, 8791),
+      host: String(env.CWA_EXT_HOST ?? file.extension?.host ?? '127.0.0.1'),
+      pollMs: intOr(env.CWA_EXT_POLL_MS ?? file.extension?.pollMs, 250),
+    },
     // The CDP transport owns a browser and a profile of its own.
     profileDir: env.CWA_PROFILE_DIR ?? file.profileDir ?? join(homedir(), '.chatgpt-web-adapter', 'browser'),
     browserPath: env.CWA_BROWSER_PATH ?? file.browserPath,

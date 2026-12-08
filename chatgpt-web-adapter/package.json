@@ -9,6 +9,8 @@
   },
   "scripts": {
     "start": "node bin/chatgpt-web-acp.mjs",
+    "build:extension": "node scripts/build-extension.mjs",
+    "check:extension": "node scripts/build-extension.mjs --check",
     "test": "node --test"
   },
   "engines": {

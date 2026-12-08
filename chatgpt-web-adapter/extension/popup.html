@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>ChatGPT Web Adapter Bridge</title>
+<style>
+  :root { color-scheme: light dark }
+  body { font: 13px/1.5 system-ui, sans-serif; margin: 0; padding: 14px 16px; width: 26rem }
+  h1 { font-size: 13px; margin: 0 0 10px; letter-spacing: .02em; text-transform: uppercase; color: #666 }
+  dl { display: grid; grid-template-columns: 7.5rem 1fr; gap: 3px 10px; margin: 0 0 12px }
+  dt { color: #666 }
+  dd { margin: 0; overflow-wrap: anywhere }
+  .state { font-weight: 600 }
+  .ok { color: #0a7b35 }
+  .bad { color: #b3261e }
+  button { font: inherit; padding: 5px 10px; margin: 0 6px 6px 0; cursor: pointer }
+  input { font: inherit; width: 5.5rem; padding: 3px 5px }
+  pre { background: #00000010; padding: 8px; border-radius: 4px; overflow: auto; max-height: 11rem; margin: 8px 0 0; font-size: 12px }
+  a { color: #0b57d0 }
+</style>
+</head>
+<body>
+<h1>ChatGPT Web Adapter Bridge</h1>
+<dl>
+  <dt>adapter hub</dt><dd><span id="state" class="state">checking…</span></dd>
+  <dt>port</dt><dd><input id="port" type="number" min="1" max="65535"> <button id="save">save</button></dd>
+  <dt>extension client</dt><dd id="client">—</dd>
+  <dt>driven tab</dt><dd id="tab">—</dd>
+</dl>
+<button id="probe">read the page (sends nothing)</button>
+<button id="open">open a dedicated tab</button>
+<p><a id="status" href="#" target="_blank">open the hub status page</a></p>
+<pre id="out">run the page check to see what this tab looks like</pre>
+<script src="popup.js"></script>
+</body>
+</html>

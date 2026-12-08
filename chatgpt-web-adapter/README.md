@@ -120,11 +120,48 @@ transport.dispose()          // Promise<void>
 
 事件：`state`（navigating/ready/sent/generating）、`session-ready`、`delta`、`complete`、`aborted`、`error{code,message,afterSend}`。
 
-已实现三种：
+已实现四种：
 
 - `FixtureTransport`：剧本回放，`echoPrompt` 能把"传输层实际收到什么"原样吐回来，用于证明守卫有效。
-- `BridgeTransport`：HTTP 轮询本地桥，契约见 `src/transport/bridge.js` 文件头：`/v1/generate`、`/v1/events`、`/v1/abort`、`/v1/health`。扩展方案只需要实现这四个端点。
-- `CdpTransport`：**推荐路线**。适配器自己启动一个独立 profile 的 Chromium，用 CDP 驱动，不装扩展、不进 DS Bot 主进程。
+- `BridgeTransport`：HTTP 轮询本地桥，契约见 `src/transport/bridge.js` 文件头：`/v1/generate`、`/v1/events`、`/v1/abort`、`/v1/health`。
+- `ExtensionTransport`：**推荐路线**。适配器进程自己起本地 hub，浏览器插件连回来；DOM 操作发生在你自己平时用的那个浏览器里，登录态就是你已经登录好的那个，不需要再单独登录。
+- `CdpTransport`：备选路线。适配器自己启动一个独立 profile 的 Chromium，用 CDP 驱动，不装扩展、不进 DS Bot 主进程。
+
+## 扩展传输：你自己的浏览器
+
+```json
+{ "transport": "extension", "extension": { "port": 8791 } }
+```
+
+插件没法自己监听端口，所以极性反过来：**适配器起 hub，插件主动连**。
+
+```
+适配器进程 ──(/v1 客户端)──> hub :8791 <──(长轮询 /ext)── 浏览器插件
+                                                        └─ content script 操作页面 DOM
+```
+
+分层与理由：
+
+1. **hub 由适配器托管**（`src/extension/hub.js`）。它对你暴露的就是 `bridge.js` 那四个 `/v1` 端点，所以适配器用已经测过的 `BridgeTransport` 驱动它，别的驱动进程想接也不用第二套协议。
+2. **网络在 service worker，DOM 在 content script**。content script 自己 fetch `127.0.0.1` 会被页面 CSP 拦，所以它把事件交给 worker 转发；页面操作则必须在 content script 里，因为只有它看得见 DOM。
+3. **页面逻辑只有一份**。`src/browser/chatgpt-page.js` 的 `pageApi()` 是自包含函数：CDP 用 `toString()` 把它塞进页面，插件把它编译进 content script。改"写入—读回—只点一次"只改这一处，`npm run check:extension` 会在 `extension/page-lib.js` 落后时报错。
+4. **web 页面不能驱动这个端口**。带非 `chrome-extension://` Origin 的请求直接 403，免得随便哪个标签页就能让你的浏览器发消息。
+
+装插件（一次性）：Chrome 打开 `chrome://extensions` → 打开"开发者模式" → "加载已解压的扩展程序" → 选 `chatgpt-web-adapter/extension`。
+
+自己测一轮，不用 DS Bot：
+
+```sh
+node chatgpt-web-adapter/dev/extension-turn.mjs              # 只验证插件连上没有，绝不打字
+node chatgpt-web-adapter/dev/extension-turn.mjs --send "用一句话解释 CAP 定理"
+```
+
+`--send` 之前想先看连接状态，浏览器打开 `http://127.0.0.1:8791/`，那页会显示插件有没有连上、要驱动哪个标签、还有几轮在排队。
+
+插件弹窗里有两个不动手就能用的东西：
+
+- **read the page (sends nothing)**：只读当前标签，回报 `hasComposer` / `hasSend` / `conversationId` / `login` / `limited` / `challenge`，用来确认选择器在你的页面上还认得出来。
+- **open a dedicated tab**：开一个专用 ChatGPT 标签并钉住，适配器只驱动这一个，不抢你正在看的会话。
 
 ## CDP 传输：适配器自己的浏览器
 
@@ -163,7 +200,7 @@ node chatgpt-web-adapter/dev/cdp-smoke.mjs /tmp/cwa-profile --headed
 4. **共用账号**。两个角色共用同一个 chatgpt.com 账号，账号级记忆不区分角色。
 5. **网页会变**。选择器与判定逻辑属于传输层，是长期维护面。
 6. **条款**。三个参考项目都明说这是对真实登录会话的自动化，不是官方接口。是否开真实传输由使用者决定。
-7. **真账号整轮未验**。CDP 通路与页面状态已真机验证；用真实账号跑完整问答（写→发→读→续）还需要一次登录后的手工放行，本轮没有做。
+7. **真账号整轮未验**。CDP 通路与页面状态已真机验证过；扩展通路到"插件连接 + 协议 + 页面状态机"为止已验，用真实账号跑完整问答（写→发→读→续）需要你在自己浏览器里跑一次 `dev/extension-turn.mjs --send`。
 
 ## 桌面端验证
 

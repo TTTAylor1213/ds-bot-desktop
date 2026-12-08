@@ -60,7 +60,7 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 ## 验证
 
-`node --test` 23 项，全部离线：
+`node --test` 49 项，全部离线：
 
 - initialize 不声明 MCP / 不收图片；
 - `session/new` 带 `mcpServers` 被忽略且成功；
@@ -93,9 +93,33 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 **验证边界**：CDP 通路、浏览器启动/连接、页面状态是真机验证；真实账号的一次完整「写入→提交→读回复→续接」尚未跑（需要登录后手工放行），代码路径由 39 个离线测试覆盖。
 
+## 传输层实现：改走扩展路线
+
+同日追加的决策变更。原先是 C1 的"自管 profile + CDP"，改动理由不是技术不可行，而是**可控性**：自己那个 profile 是隔离的，用户没法在里面停留、观察、插手；而且隔离 profile 等于要重新登录一次已有账号。
+
+新极性：**适配器起 hub（`:8791`），插件主动连回来**，DOM 操作发生在用户平时那个浏览器、那个已登录会话里。
+
+```
+适配器进程 ──(/v1 客户端)──> hub <──(长轮询 /ext)── 浏览器插件
+                                                 └─ content script 操作 DOM
+```
+
+| 决定 | 理由 |
+| --- | --- |
+| hub 由适配器托管 | 插件没有监听端口的能力，而适配器是普通进程；端口在 `extension.port` 配置 |
+| hub 直接说 `/v1` | 适配器用已经测过的 `BridgeTransport` 驱动它；第三方驱动进程想接不用第二套协议 |
+| 网络在 SW，DOM 在 content script | content script 里 fetch `127.0.0.1` 会被页面 CSP 的 `connect-src` 拦；页面操作又只有 content script 能做 |
+| 长轮询而不是 WS | 零依赖（`bridge.js` 已是 HTTP 轮询），且长轮询本身把 MV3 的 worker 生命周期撑住；另有 `alarms` 兜底 |
+| 非 `chrome-extension://` Origin 一律 403 | 回环控制端口不能被随便哪个标签页驱动，否则任何网页都能让你的浏览器发消息 |
+| 页面逻辑只有一份 | `pageApi()` 自包含：CDP 用 `toString()` 注入，插件编译进 content script；`npm run check:extension` 挡落后 |
+
+`pageApi()` 的重构代价：原来 5 个字符串脚本（`snapshotScript`/`typeScript`/…）变成"一个自包含工厂 + 两个序列化辅助"。CDP 侧改为 `installScript()` 一次、之后 `callScript(method, args)`；导航会让页面里的 API 消失，所以 `openChatgptPage` 在 `navigate()` 后重置安装标记并在 `PAGE_SCRIPT` 失败时重装一次。
+
+验证：49 项离线测试（新增 12 项 hub/扩展协议：无人接手 → `EXTENSION_GONE afterSend:false`、发送后消失 → `afterSend:true`、abort 作为命令下发、web Origin 被拒、`BridgeTransport` 端到端、生成文件与源一致）。真账号整轮仍需用户在自己浏览器里跑 `dev/extension-turn.mjs --send`。
+
 ## 未决
 
-1. **真实传输**：C1（外部 Chrome + 扩展）与 C2（Electron 内建 Chromium）都只体现在 `BridgeTransport` 的四个端点上。选择与实现属于下一步。
+1. **真实传输**：已选扩展路线并落地，剩下的是真账号整轮（用户登录态下的写入→提交→读回复→续接）与 DS Bot 接线后的群内实测。C2（Electron 内建 Chromium）仍只需实现对 `BridgeTransport` 的四个端点。
 2. **附件**：ACP 的 prompt 只有 text/image，`image: false` 意味着截图会被宿主跳过。要支持资料交换，需先在传输层做出上传路径，再把能力声明打开。
 3. **记忆审查归零**：适配器挡得住，但更省的做法是把该 Bot 的自动记忆审查关掉（设置项），两处都做才不浪费一次探测。
 4. **群 brief 的长期处理**：若产品决定"顾问在群里就该知道自己私聊的偏好"，把 `CWA_STRIP_PRIVATE_BRIEF` 关掉即可，无需改代码。

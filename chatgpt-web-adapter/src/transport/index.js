@@ -1,21 +1,30 @@
 import { readFile } from 'node:fs/promises'
 import { BridgeTransport } from './bridge.js'
+import { ExtensionTransport } from './extension.js'
 import { FixtureTransport } from './fixture.js'
 import { CdpTransport } from '../browser/cdp-transport.js'
 import { ensureBrowser, openChatgptPage } from '../browser/launcher.js'
 import { Throttle } from '../browser/throttle.js'
 
-export { BridgeTransport, FixtureTransport, CdpTransport }
+export { BridgeTransport, ExtensionTransport, FixtureTransport, CdpTransport }
 
 export async function createTransport(config, log = () => {}) {
   if (config.transport === 'bridge') {
     return new BridgeTransport({ ...config.bridge, log })
   }
+  if (config.transport === 'extension') {
+    return new ExtensionTransport({
+      port: config.extension.port,
+      host: config.extension.host,
+      pollMs: config.extension.pollMs,
+      log,
+    })
+  }
   if (config.transport === 'cdp') {
     return createCdpTransport(config, log)
   }
   if (config.transport !== 'fixture') {
-    throw new Error(`unknown transport "${config.transport}" (expected fixture, bridge, or cdp)`)
+    throw new Error(`unknown transport "${config.transport}" (expected fixture, extension, bridge, or cdp)`)
   }
   let script = {}
   if (typeof config.fixturePath === 'string' && config.fixturePath !== '') {
