@@ -153,7 +153,15 @@ export class AdvisorAgent {
   async prompt(params = {}, { emit } = {}) {
     const sessionId = params.sessionId
     const session = await this.#sessionFor(sessionId)
+    const blocks = Array.isArray(params.prompt) ? params.prompt : []
     const raw = textOfBlocks(params.prompt)
+    // Only types and sizes, never the text: this is what answers "did the document
+    // arrive as text, or did it not arrive at all".
+    this.#log('info', 'prompt received', {
+      sessionId,
+      blocks: blocks.map(block => (typeof block?.type === 'string' ? block.type : 'unknown')),
+      chars: raw.length,
+    })
     const verdict = inspectPrompt(raw, this.#guard)
 
     if (verdict.stripped) {
