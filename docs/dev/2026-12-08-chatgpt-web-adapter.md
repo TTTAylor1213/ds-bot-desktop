@@ -148,7 +148,18 @@ DS Bot ──ACP(stdio)──> AcpServer ──> AdvisorAgent ──> ChatTransp
 
 判定要点：只提交一次；未出现 `session-ready`（续接不宣布新会话）；答复内容真是接着上一轮的 CAP 讨论，不是重新解释一遍——所以"读回的是这条会话的答复"而不是任意文本。
 
-仍未验：新会话路径（`session-ready` + 导航到 `/`）、扩展通路的取消、接进 DS Bot 后的群内实测。
+仍未验：接进 DS Bot 后的群内实测。
+
+### 四条不变式的真机结论
+
+| 不变式 | 证据 |
+| --- | --- |
+| 续接不宣布新会话 | `complete` 接着上文，全程无 `session-ready` |
+| 新会话宣布一次 | `session-ready` + 新 id `6b17cdcb-…`，后续 `complete` |
+| 取消后页面真的停 | `stop.ok: true`、`clicked.ariaLabel: "停止"`（中文标签）、`evidence: "stop-hidden"` |
+| 只提交一次 | 每轮 `submissions: 1`（工具改为数真实 `sent` 阶段后） |
+
+中文界面的那次取消顺带证实了选择器必须本地化：旧表只有英文 `Stop ...`，一个都匹配不上，于是"点了停止"其实点了个空。
 
 ## 未决
 
