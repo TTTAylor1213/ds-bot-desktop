@@ -24,6 +24,7 @@ import { ActionRow, Dock, ViewJumpStrip } from './chat/dock.tsx'
 import { splitChatViews, viewFocusKey, viewReminderLabel } from './chat/inline-views.ts'
 import { learningForChat } from './chat/learning.ts'
 import { Composer, type Photo } from './chat/composer.tsx'
+import { useAndroidVoice } from './chat/android-voice.ts'
 import { createOutboxHistory, keysOf, outboxWindow, reconcileOutbox, sendBaseline, type Outgoing } from './chat/rows.ts'
 import { DocumentView } from './chat/document-view'
 import { Actions, Item, PhotoViewer, PhotoViewerCtx, type ChatItem, type ImageRef } from './chat/items.tsx'
@@ -433,6 +434,8 @@ export function ChatView({ bot, room, agent, focus, focusToken, header, onMissin
   const { onFeed, online } = useTeam()
   const hostId = computer?.hostDeviceId ?? ''
   const isFocused = useIsFocused()
+  const voice = useAndroidVoice(chatKey, isFocused)
+  const { supported: hasVoice, reading: readingRow, toggleReading } = voice
   const focusedRef = useRef(isFocused)
   focusedRef.current = isFocused
   const latestAt = useMemo(() => {
@@ -639,10 +642,11 @@ export function ChatView({ bot, room, agent, focus, focusToken, header, onMissin
         <Item stamp={row.stamp} author={inRoom && item.botId !== undefined ? botsById.get(item.botId) : undefined} admin={inRoom && item.botId !== undefined && item.botId === admin}
           item={item} p={p} flat={flat} maxWidth={item.kind === 'bot' || item.kind === 'post' ? botMax : userMax} inRoom={inRoom} sessionId={sessionId}
           pendingView={inlineByKey.get(row.key)} onViewSettled={handleViewSettled}
+          rowKey={row.key} reading={readingRow === row.key} onReadAloud={hasVoice ? toggleReading : undefined}
           onLongPress={setMenuText} onOpenFile={openFile} onReadLongMessage={readLongMessage} onSaveFile={saveFile} onRetry={retry} open={openSteps[skey]} onToggle={toggleOf(skey)} />
       </ErrorBoundary>
     )
-  }, [inRoom, botsById, admin, p, flat, botMax, userMax, sessionId, inlineByKey, handleViewSettled, openFile, readLongMessage, saveFile, retry, openSteps])
+  }, [inRoom, botsById, admin, p, flat, botMax, userMax, sessionId, inlineByKey, handleViewSettled, openFile, readLongMessage, saveFile, retry, openSteps, hasVoice, readingRow, toggleReading])
 
   const empty = page !== null && rows.length === 0
   return (
@@ -745,7 +749,7 @@ export function ChatView({ bot, room, agent, focus, focusToken, header, onMissin
       <Dock questions={questions} sessionId={sessionId} approvals={approvals} learning={learning} secrets={secrets} connectorRequests={connectorRequests} mailRequests={mailRequests} botName={bot?.name} onOpenConnector={connectorId => { if (connectorCanConnectOnMobile(connectorId)) navigation.navigate('Settings', { screen: 'Connectors', params: { focusId: connectorId }, initial: false }) }} btw={btw} handoff={browserHold} views={dockViews} onViewSettled={handleViewSettled} call={call} p={p} expanded={expandedKey} onExpand={setExpandedKey} />
       {fileError ? <Text style={[type.small, { color: p.danger, textAlign: 'center', marginBottom: 4 }]} accessibilityRole="alert">{fileError}</Text> : null}
       {page !== null && loadError !== null ? <Text style={[type.small, { color: p.danger, textAlign: 'center', marginBottom: 4, marginHorizontal: 16 }]} accessibilityRole="alert">{loadError}</Text> : null}
-      <Composer key={chatKey} chatKey={chatKey} name={bot?.name ?? (room && roomTitle(room)) ?? agent?.name ?? ''} running={running} canStop={canStop} canAttach={hello?.capabilities?.includes('send-images') === true} sends={sends} onSend={send} onStop={stop} p={p} />
+      <Composer key={chatKey} chatKey={chatKey} name={bot?.name ?? (room && roomTitle(room)) ?? agent?.name ?? ''} running={running} canStop={canStop} canAttach={hello?.capabilities?.includes('send-images') === true} sends={sends} onSend={send} onStop={stop} voice={hasVoice ? voice : undefined} p={p} />
       <Actions visible={menuText !== null} text={menuText ?? ''} p={p}
         onClose={() => setMenuText(null)}
         onSelect={() => { setReaderTitle(null); setReaderText(menuText); setMenuText(null) }} />

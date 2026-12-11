@@ -14,9 +14,11 @@ function versionCode(text) {
 // The Apple Developer team signs the archive; it is account data, so it comes from the
 // environment and is never written here (docs/plans/2026-11-13-ios-release.md).
 const appleTeamId = (process.env.DS_BOT_APPLE_TEAM_ID ?? '').trim()
+const androidVoiceTest = process.env.DS_BOT_ANDROID_VOICE_TEST === '1'
 
 module.exports = ({ config }) => ({
   ...config,
+  ...(androidVoiceTest ? { name: 'DS Bot Voice Test' } : {}),
   version,
   android: { ...config.android, versionCode: versionCode(version) },
   ios: {

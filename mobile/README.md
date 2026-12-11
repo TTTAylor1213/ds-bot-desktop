@@ -6,6 +6,8 @@ Pair the app with your computer by scanning the QR code in DS Bot's Settings →
 
 Use **Edit Bot** to rename a Bot or change its avatar, including Chief, the initial Main Bot. **Group settings** lets you upload or remove a group photo when the connected host supports group avatars.
 
+On Android, tap the microphone in chat to dictate into the draft. Review or edit the result before sending. Tap the speaker under a Bot reply to read it aloud, or tap again to stop. Both use the phone's configured Android speech services; DS Bot does not save or forward recordings. A system recognizer can use its own network service.
+
 ## Run
 
 Use Node 24 (as in CI). iOS needs Xcode on macOS; Android needs the Android SDK and an emulator or a device. Expo Go is not supported, because the app uses native modules.
@@ -29,6 +31,9 @@ npx expo run:android --device <emulator>                    # native build when 
 ## Release
 
 - Android: `.github/workflows/release.yml` builds and signs the APK.
+  For local testing alongside the official app, set `DS_BOT_ANDROID_VOICE_TEST=1`
+  before `npx expo prebuild --platform android --no-install` and `assembleRelease`.
+  The test package is `io.github.fei2411.dsbot.voicetest` and needs its own pairing.
 - iOS: the account items, the archive/upload steps and the failure guide are in
   [docs/plans/2026-11-13-ios-release.md](../docs/plans/2026-11-13-ios-release.md).
   With the Apple account variables set, `npm run ios:archive` archives and exports

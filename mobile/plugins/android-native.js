@@ -4,7 +4,7 @@
 // UnifiedPush v2 connector) without affecting iOS or Web builds.
 const { copyFileSync, mkdirSync } = require('node:fs')
 const { join } = require('node:path')
-const { withAndroidManifest, withDangerousMod, withMainApplication } = require('expo/config-plugins')
+const { withAndroidManifest, withAppBuildGradle, withDangerousMod, withMainApplication } = require('expo/config-plugins')
 
 const SYSTEM_PKG = 'io.github.fei2411.dsbot.system'
 const PACKAGE_IMPORT = `import ${SYSTEM_PKG}.DsBotAndroidPackage`
@@ -22,12 +22,14 @@ const KOTLIN_FILES = [
   'DsBotNotifyHelper.kt',
   'DsBotRelaySockets.kt',
   'DsBotSyncJobService.kt',
+  'DsBotVoiceModule.kt',
   'DsBotUnifiedPushReceiver.kt',
   'DsBotUpdaterModule.kt',
 ]
 
 const REQUIRED_PERMISSIONS = [
   'android.permission.REQUEST_INSTALL_PACKAGES',
+  'android.permission.RECORD_AUDIO',
   'android.permission.FOREGROUND_SERVICE',
   'android.permission.FOREGROUND_SERVICE_REMOTE_MESSAGING',
   'android.permission.RECEIVE_BOOT_COMPLETED',
@@ -82,9 +84,10 @@ function patchManifest(manifest) {
   const queries = ensureList(root, 'queries')
   const queryBlock = queries[0] ?? (queries.push({}) && queries[0])
   const queryIntents = ensureList(queryBlock, 'intent')
-  const upAction = 'org.unifiedpush.android.distributor.REGISTER'
-  if (!queryIntents.some(intent => Array.isArray(intent?.action) && intent.action.some(a => a?.$?.['android:name'] === upAction))) {
-    queryIntents.push({ action: [{ $: { 'android:name': upAction } }] })
+  for (const action of ['org.unifiedpush.android.distributor.REGISTER', 'android.speech.RecognitionService', 'android.intent.action.TTS_SERVICE']) {
+    if (!queryIntents.some(intent => intent?.action?.some(a => a?.$?.['android:name'] === action))) {
+      queryIntents.push({ action: [{ $: { 'android:name': action } }] })
+    }
   }
   for (const scheme of ['https', 'http']) {
     const hasScheme = queryIntents.some(intent =>
@@ -192,8 +195,20 @@ function withAndroidNativeFiles(config) {
   }])
 }
 
+// The installed identity must differ, but native sources still import the original namespace.
+function patchVoiceTestId(gradle, enabled) {
+  const applicationId = /(^[ \t]*applicationId[ \t]+['"])io\.github\.fei2411\.dsbot(?:\.voicetest)?(['"])/m
+  if (!applicationId.test(gradle)) throw new Error('android-native: app/build.gradle has an unexpected applicationId')
+  const id = enabled ? 'io.github.fei2411.dsbot.voicetest' : 'io.github.fei2411.dsbot'
+  return gradle.replace(applicationId, `$1${id}$2`)
+}
+
 module.exports = (config) => {
   let next = withAndroidNativeFiles(config)
+  next = withAppBuildGradle(next, (mod) => {
+    mod.modResults.contents = patchVoiceTestId(mod.modResults.contents, process.env.DS_BOT_ANDROID_VOICE_TEST === '1')
+    return mod
+  })
   next = withMainApplication(next, (mod) => {
     mod.modResults.contents = patchMainApplication(mod.modResults.contents)
     return mod
@@ -206,6 +221,7 @@ module.exports = (config) => {
 }
 
 module.exports.patchMainApplication = patchMainApplication
+module.exports.patchVoiceTestId = patchVoiceTestId
 module.exports.patchManifest = patchManifest
 module.exports.REQUIRED_PERMISSIONS = REQUIRED_PERMISSIONS
 module.exports.KOTLIN_FILES = KOTLIN_FILES

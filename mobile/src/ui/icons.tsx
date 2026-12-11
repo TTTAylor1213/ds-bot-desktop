@@ -86,6 +86,18 @@ export function StopIcon({ size = 14, color }: IconProps) {
   return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: use(color, p.accentInk) },
     h(Rect, { x: 5, y: 5, width: 10, height: 10, rx: 2 }))
 }
+export function MicIcon({ size = 18, color }: IconProps) {
+  const { p } = useTheme()
+  const ink = use(color, p.ink2)
+  return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', stroke: ink, strokeWidth: 1.6, strokeLinecap: 'round', fill: 'none' },
+    h(Rect, { x: 7, y: 2.5, width: 6, height: 10, rx: 3, fill: ink, stroke: 'none' }),
+    h(Path, { d: 'M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5' }))
+}
+export function SpeakerIcon({ size = 18, color }: IconProps) {
+  const { p } = useTheme()
+  return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', stroke: use(color, p.ink2), strokeWidth: 1.6, strokeLinecap: 'round', strokeLinejoin: 'round', fill: 'none' },
+    h(Path, { d: 'M3 8h3l4-3.5v11L6 12H3zM13 7.5a3.5 3.5 0 0 1 0 5M15.5 5a7 7 0 0 1 0 10' }))
+}
 export function DotsIcon({ size = 20, color }: IconProps) {
   const { p } = useTheme()
   return h(Svg, { width: size, height: size, viewBox: '0 0 20 20', fill: 'none', stroke: use(color, p.ink2), strokeWidth: 1.5, strokeLinecap: 'round', strokeLinejoin: 'round' },

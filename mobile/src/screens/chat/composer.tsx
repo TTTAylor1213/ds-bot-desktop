@@ -6,10 +6,12 @@ import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, Text
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { noteInput } from '../../ui/avatar/host.ts'
 import { t } from '../../ui/i18n.ts'
-import { ArrowUpIcon, CloseIcon, PlusIcon, StopIcon } from '../../ui/icons.tsx'
+import { ArrowUpIcon, CloseIcon, MicIcon, PlusIcon, StopIcon } from '../../ui/icons.tsx'
 import { radius, shadow, type as typeScale, type Palette } from '../../ui/tokens.ts'
 import { enterHandler, submitProps } from './composer.enter'
 import { draftTextOf, keepDraftText } from './draft-text.ts'
+import type { Dictation } from './android-voice.ts'
+import { appendDictation } from './voice-text.ts'
 
 // A photo ready to send: shown from `uri`, sent as base64 JPEG.
 export interface Photo { uri: string; mediaType: string; data: string }
@@ -29,10 +31,10 @@ async function prepare(asset: ImagePicker.ImagePickerAsset): Promise<Photo> {
 // shadow; send is a 36px accent circle. While the Bot runs and the draft is
 // empty a stop button shows instead of send. "+" adds photos when the
 // computer takes them.
-export function Composer({ chatKey, name, running, canStop, canAttach, sends, onSend, onStop, p }: {
+export function Composer({ chatKey, name, running, canStop, canAttach, sends, onSend, onStop, voice, p }: {
   chatKey: string; name: string; running: boolean; canStop: boolean; canAttach: boolean
   sends: boolean
-  onSend: (text: string, photos: Photo[]) => Promise<void>; onStop: () => void; p: Palette
+  onSend: (text: string, photos: Photo[]) => Promise<void>; onStop: () => void; voice?: Dictation; p: Palette
 }) {
   const [text, setText] = useState(() => draftTextOf(chatKey))
   const [photos, setPhotos] = useState<Photo[]>([])
@@ -45,6 +47,8 @@ export function Composer({ chatKey, name, running, canStop, canAttach, sends, on
   const bottom = Math.max(insets.bottom, 10)
   const draft = text.trim()
   const ready = (draft !== '' || photos.length > 0) && !preparing
+  const listening = voice?.listening === 'listening'
+  const voiceBusy = voice?.listening === 'permission' || voice?.listening === 'finishing'
   const changeText = (value: string) => {
     keepDraftText(chatKey, value)
     setText(value)
@@ -52,12 +56,14 @@ export function Composer({ chatKey, name, running, canStop, canAttach, sends, on
   // The message shows in the chat at once; the composer is free for the next one.
   const send = () => {
     if (!ready) return
+    voice?.cancelInput()
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)
     const sending = photos
     changeText(''); setPhotos([])
     void onSend(draft, sending)
   }
   const pick = async () => {
+    voice?.cancelInput()
     setPickError(null)
     const result = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], allowsMultipleSelection: true, selectionLimit: 0, quality: 1, orderedSelection: true })
     if (result.canceled || result.assets.length === 0) return
@@ -73,6 +79,7 @@ export function Composer({ chatKey, name, running, canStop, canAttach, sends, on
   return (
     <View style={{ marginBottom: bottom }}>
       {pickError !== null ? <Text style={[typeScale.small, { color: p.danger, textAlign: 'center', marginBottom: 4 }]}>{pickError}</Text> : null}
+      {voice?.error ? <Text accessibilityLiveRegion="polite" style={[typeScale.small, styles.voiceError, { color: p.danger }]}>{voice.error}</Text> : null}
       <View style={[styles.card, { backgroundColor: p.card, borderRadius: multi ? radius.composerLong : radius.composer, borderColor: p.line2 }]}>
         {photos.length > 0 || preparing ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0 }} contentContainerStyle={styles.photos} keyboardShouldPersistTaps="handled">
@@ -97,6 +104,15 @@ export function Composer({ chatKey, name, running, canStop, canAttach, sends, on
           <TextInput value={text} onChangeText={next => { noteInput(); changeText(next) }} placeholder={t('Message {name}', { name })} placeholderTextColor={p.ink3}
             multiline {...submitProps(sends)} onKeyPress={enterHandler(sends, send)} onSubmitEditing={sends ? send : undefined}
             style={[styles.input, { color: p.ink, paddingLeft: canAttach ? 2 : 6 }]} accessibilityLabel={t('Message {name}', { name })} />
+          {voice !== undefined ? (
+            <Pressable accessibilityRole="button" accessibilityLabel={t(listening ? 'Finish dictation' : 'Dictate message')}
+              accessibilityState={{ busy: voiceBusy, disabled: voiceBusy, selected: listening }} disabled={voiceBusy}
+              onPress={() => void voice.dictate(spoken => changeText(appendDictation(draftTextOf(chatKey), spoken)))} hitSlop={4}
+              style={[styles.mic, { backgroundColor: listening ? p.accent : 'transparent' }]}>
+              {voiceBusy ? <ActivityIndicator size="small" color={p.ink2} />
+                : listening ? <StopIcon size={16} /> : <MicIcon size={18} color={p.ink2} />}
+            </Pressable>
+          ) : null}
           {running && canStop && !ready
             ? <Pressable accessibilityRole="button" accessibilityLabel={t('Stop')} onPress={onStop} hitSlop={6}
                 style={[styles.send, { backgroundColor: p.accent }]}>
@@ -119,6 +135,8 @@ const styles = StyleSheet.create({
   photo: { width: 64, height: 64, borderRadius: 12 },
   unpick: { position: 'absolute', top: -5, right: -5, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
   attach: { width: 36, height: 36, alignItems: 'center', justifyContent: 'center' },
+  mic: { width: 36, height: 36, borderRadius: 18, marginRight: 4, alignItems: 'center', justifyContent: 'center' },
+  voiceError: { textAlign: 'center', marginBottom: 4, marginHorizontal: 12 },
   input: { flex: 1, fontSize: 16, lineHeight: 22, paddingTop: 7, paddingBottom: 7, paddingRight: 6, maxHeight: 130 },
   send: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
 })

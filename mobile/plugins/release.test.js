@@ -3,7 +3,7 @@ const { readFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { test } = require('node:test')
 const { applyArchs, sign } = require('./android-release-signing.js')
-const { patchMainApplication, patchManifest, REQUIRED_PERMISSIONS, KOTLIN_FILES } = require('./android-native.js')
+const { patchMainApplication, patchManifest, patchVoiceTestId, REQUIRED_PERMISSIONS, KOTLIN_FILES } = require('./android-native.js')
 const { versionCode } = require('../app.config.js')
 
 // app/build.gradle as `expo prebuild` of Expo 58 writes it.
@@ -36,6 +36,15 @@ test('versionCode grows with the version, and a pre-release stays below its rele
   assert.deepEqual([...codes].sort((a, b) => a - b), codes)
   assert.equal(versionCode('0.3.2'), 300299)
   assert.throws(() => versionCode('0.3'), /cannot make/)
+})
+
+test('voice tests change the installed identity without changing the Kotlin namespace', () => {
+  const id = "    namespace 'io.github.fei2411.dsbot'\n    defaultConfig {\n        applicationId 'io.github.fei2411.dsbot'\n    }"
+  const testId = patchVoiceTestId(id, true)
+  assert.match(testId, /namespace 'io\.github\.fei2411\.dsbot'/)
+  assert.match(testId, /applicationId 'io\.github\.fei2411\.dsbot\.voicetest'/)
+  assert.equal(patchVoiceTestId(testId, true), testId)
+  assert.equal(patchVoiceTestId(testId, false), id)
 })
 
 test('applyArchs preserves debug architectures while enabling uncompressed 16KB packaging and Gradle tuning', () => {
@@ -109,6 +118,11 @@ test('android-native plugin patches MainApplication and AndroidManifest idempote
   assert.equal(app.receiver[0].$['android:exported'], 'true')
   const queryIntents = patchedManifest.manifest.queries[0].intent
   assert.ok(queryIntents.some(i => i.action?.some(a => a.$['android:name'] === 'org.unifiedpush.android.distributor.REGISTER')))
+  assert.ok(perms.includes('android.permission.RECORD_AUDIO'))
+  for (const action of ['android.speech.RecognitionService', 'android.intent.action.TTS_SERVICE']) {
+    assert.ok(queryIntents.some(i => i.action?.some(a => a.$['android:name'] === action)))
+  }
+  assert.ok(KOTLIN_FILES.includes('DsBotVoiceModule.kt'))
   for (const scheme of ['https', 'http']) {
     assert.ok(
       queryIntents.some(i =>

@@ -6,12 +6,13 @@ import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.module.model.ReactModuleInfo
 import com.facebook.react.module.model.ReactModuleInfoProvider
 
-/** Registers DS Bot's Android updater and notification native modules via React Native's interop layer. */
+/** Registers DS Bot's Android native modules via React Native's interop layer. */
 class DsBotAndroidPackage : BaseReactPackage() {
   override fun getModule(name: String, reactContext: ReactApplicationContext): NativeModule? =
     when (name) {
       DsBotUpdaterModule.NAME -> DsBotUpdaterModule(reactContext)
       DsBotNotificationsModule.NAME -> DsBotNotificationsModule(reactContext)
+      DsBotVoiceModule.NAME -> DsBotVoiceModule(reactContext)
       else -> null
     }
 
@@ -28,6 +29,14 @@ class DsBotAndroidPackage : BaseReactPackage() {
       DsBotNotificationsModule.NAME to ReactModuleInfo(
         DsBotNotificationsModule.NAME,
         DsBotNotificationsModule::class.java.name,
+        false,
+        false,
+        false,
+        false,
+      ),
+      DsBotVoiceModule.NAME to ReactModuleInfo(
+        DsBotVoiceModule.NAME,
+        DsBotVoiceModule::class.java.name,
         false,
         false,
         false,
